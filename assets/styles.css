@@ -97,6 +97,7 @@ code{background:#eef2f7;color:var(--navy);padding:.1rem .35rem;border-radius:5px
 .book-text{font-family:Georgia,"Times New Roman",serif;font-size:1.08rem;line-height:1.75;color:#2a2620;text-align:left;hyphens:manual;overflow-wrap:break-word}
 .book-text p{margin:0 0 1rem;text-indent:1.4em}
 .book-text p.dropcap{text-indent:0}
+.book-text h2{font-size:1.25rem;line-height:1.3;margin:1.7rem 0 .6rem;color:var(--navy)}
 .dropcap::first-letter{float:left;font-size:3.6em;line-height:.85;padding:.08em .1em 0 0;color:var(--navy);font-weight:bold}
 .book-text::after{content:"";display:block;clear:both}
 .fig{margin:0 0 1rem;background:#f7f1e3;border:1px solid #e9e0cc;padding:.5rem;border-radius:3px}
@@ -165,3 +166,5 @@ button,.btn,select,input:not([type=checkbox]):not([type=radio]){min-height:44px}
 main{min-height:100vh}
 @media (min-width:601px){.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 @media (min-width:1341px){.top{flex-wrap:nowrap}.brand{font-size:1.05rem;white-space:nowrap}nav#nav{flex-wrap:nowrap;gap:0}nav#nav a{font-size:.84rem;padding:.6rem .5rem;white-space:nowrap}}
+.bloco .adm-actions{margin-top:.4rem}.bloco textarea{width:100%}#v-blocos{display:flex;flex-direction:column;gap:.8rem}#v-lista li{display:flex;gap:.8rem;justify-content:space-between;align-items:flex-start}#v-lista details{min-width:0;flex:1}#m-escrito{display:flex;flex-direction:column;gap:.4rem}#m-escrito[hidden]{display:none}
+.exportar{max-width:520px}.exportar .adm-card{margin:0}

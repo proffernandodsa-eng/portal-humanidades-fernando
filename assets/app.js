@@ -48,7 +48,7 @@
   });
   Object.keys(D.top || {}).forEach(function (k) {
     var comp = k.replace(/\d/g, ""), n = k.replace(/\D/g, ""), base = comp === "er" ? "#/ensino-religioso/" : comp === "fil" ? "#/filosofia/" : "#/sociologia/";
-    D.top[k].forEach(function (x, i) { var title = comp === "er" ? D.er[n].conteudos[i] : D[comp][n][1][i]; index.push(["Resumo · " + title, x.t.join(" ") + " " + x.c.join(" "), base + n + "/" + (i + 1)]); });
+    D.top[k].forEach(function (x, i) { var title = comp === "er" ? D.er[n].conteudos[i] : D[comp][n][1][i]; index.push(["Resumo · " + title, x.t.join(" ").replace(/## /g, "") + " " + x.c.join(" "), base + n + "/" + (i + 1)]); });
   });
   (D.recursos || []).forEach(function (x) { index.push(["Biblioteca · " + x.categoria, x.titulo + " — " + (x.descricao || ""), "#/biblioteca"]); });
   (D.questoes || []).forEach(function (x) { index.push(["Questão · " + x.componente, String(x.enunciado || "").replace(/\s*\[imagem\]\s*/g, " "), "#/banco-de-questoes?q=" + encodeURIComponent(x.tema || "")]); });
@@ -168,7 +168,7 @@
     var fig = function (t, cls) { return '<figure class="fig ' + cls + '" data-wiki="' + esc(t) + '"><div class="ph" aria-hidden="true"></div><figcaption>' + esc(t) + "</figcaption></figure>"; };
     var body = x.t.map(function (p, j) {
       var f = imgs[j + 1] ? fig(imgs[j + 1], j % 2 ? "left" : "right") : "";
-      return f + "<p" + (j === 0 ? ' class="dropcap"' : "") + ">" + esc(p) + "</p>";
+      return f + (/^## /.test(p) ? "<h2>" + esc(p.slice(3)) + "</h2>" : "<p" + (j === 0 ? ' class="dropcap"' : "") + ">" + esc(p) + "</p>");
     }).join("");
     return crumbs([[parts[0], back.replace(/\/\d$/, "")], [parts[1], back], [title]]) +
       '<article class="book"><header class="chapter"><span class="ch-kicker">' + esc(kicker) + '</span><span class="ch-num">Capítulo ' + (i + 1) + '</span><h1>' + esc(title) + '</h1><div class="ornament" aria-hidden="true">❦</div>' + (codesStr ? '<p class="bncc-note"><b>Habilidades BNCC:</b> ' + codesStr.split(" ").map(function (c) { return "<code>" + esc(c) + "</code>"; }).join(" ") + "</p>" : "") + "</header>" +
@@ -344,7 +344,7 @@
     if (openAdmin.loading) return;
     openAdmin.loading = true;
     var load = function (src, next) { var s = document.createElement("script"); s.src = src; s.onload = next; s.onerror = function () { openAdmin.loading = false; var r = document.getElementById("admin-root"); if (r) r.innerHTML = empty("Não foi possível abrir o painel. Recarregue a página."); }; document.head.appendChild(s); };
-    load("assets/vendor/supabase.js", function () { load("assets/admin.js", function () { window.PortalAdmin.mount(); }); });
+    load("assets/vendor/supabase.js", function () { load("assets/provas.js", function () { load("assets/admin.js", function () { window.PortalAdmin.mount(); }); }); });
   }
 
   // Aplica ao site o que foi publicado no painel; sem resposta, segue o conteúdo original.

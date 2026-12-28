@@ -40,7 +40,7 @@ const PUBLICADO = [
       const h = queue.shift(); await go(h);
       const s = await page.evaluate(() => {
         const ids = [...document.querySelectorAll("[id]")].map((e) => e.id);
-        return { links: [...document.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute("href")).filter((x) => x.startsWith("#/")), h1: document.querySelectorAll("h1").length, title: document.querySelector("h1")?.textContent, dup: ids.filter((x, i) => ids.indexOf(x) !== i), noalt: document.querySelectorAll("img:not([alt])").length, over: document.documentElement.scrollWidth - innerWidth, book: !!document.querySelector(".book"), rodape: document.querySelectorAll('.foot a[href="#/termos"], .foot a[href="#/privacidade"]').length === 2 && /Site criado pelo professor Fernando/.test(document.querySelector(".foot").textContent), glos: [...document.querySelectorAll(".glossary dt")].filter((d) => !d.nextElementSibling || d.nextElementSibling.tagName !== "DD").length, undef: /undefined|\[object/.test(document.body.innerText) };
+        return { links: [...document.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute("href")).filter((x) => x.startsWith("#/")), h1: document.querySelectorAll("h1").length, title: document.querySelector("h1")?.textContent, dup: ids.filter((x, i) => ids.indexOf(x) !== i), noalt: document.querySelectorAll("img:not([alt])").length, over: document.documentElement.scrollWidth - innerWidth, book: !!document.querySelector(".book"), curto: !!document.querySelector(".book-text") && (document.querySelectorAll(".book-text h2").length < 3 || document.querySelector(".book-text").textContent.split(/\s+/).length < 400 || /##/.test(document.querySelector(".book-text").textContent)), rodape: document.querySelectorAll('.foot a[href="#/termos"], .foot a[href="#/privacidade"]').length === 2 && /Site criado pelo professor Fernando/.test(document.querySelector(".foot").textContent), glos: [...document.querySelectorAll(".glossary dt")].filter((d) => !d.nextElementSibling || d.nextElementSibling.tagName !== "DD").length, undef: /undefined|\[object/.test(document.body.innerText) };
       });
       if (s.h1 !== 1) fail(`${name} ${h}: ${s.h1} H1`);
       if (s.title === "Página não encontrada") fail(`${name} ${h}: link quebrado`);
@@ -50,6 +50,7 @@ const PUBLICADO = [
       if (s.undef) fail(`${name} ${h}: texto indefinido na tela`);
       if (!s.rodape) fail(`${name} ${h}: rodapé incompleto`);
       if (s.glos) fail(`${name} ${h}: glossário sem definição`);
+      if (s.curto) fail(`${name} ${h}: capítulo curto ou sem subtítulos`);
       if (s.book) chapters++;
       s.links.forEach((l) => { if (!seen.has(l)) { seen.add(l); queue.push(l); } });
     }

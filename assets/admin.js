@@ -79,7 +79,7 @@
   }
 
   // ---------- Painel ----------
-  const TABS = { inicio: ["Início", inicio], capitulos: ["Capítulos", capitulos], atividades: ["Atividades", atividades], questoes: ["Questões", questoes], biblioteca: ["Biblioteca", biblioteca], planejamento: ["Planejamento", planejamento], historico: ["Histórico", historico], equipe: ["Equipe", equipe, 1], config: ["Configurações", config, 1], senha: ["Minha senha", senha] };
+  const TABS = { inicio: ["Início", inicio], capitulos: ["Capítulos", capitulos], atividades: ["Atividades", atividades], questoes: ["Questões", questoes], provas: ["Provas", (b, a) => Provas.provas(b, a)], matrizes: ["Matrizes", (b, a) => Provas.matrizes(b, a)], biblioteca: ["Biblioteca", biblioteca], planejamento: ["Planejamento", planejamento], historico: ["Histórico", historico], equipe: ["Equipe", equipe, 1], config: ["Configurações", config, 1], senha: ["Minha senha", senha] };
   function dashboard(tab, abrir) {
     const el = $("admin-root"); if (!el) return;
     sujo = false;
@@ -94,12 +94,12 @@
   const TOPICOS = [];
   ["fil", "soc", "er"].forEach((c) => Object.keys(D[c]).forEach((n) => (c === "er" ? D.er[n].conteudos : D[c][n][1]).forEach((t, i) => TOPICOS.push(["top:" + c + n + ":" + i, NOME[c] + " · " + n + (c === "er" ? "º ano" : "ª série") + " · " + (i + 1) + ". " + t]))));
   const ATIVIDADES = Object.keys(D.atividades).map((k) => ["atv:" + k, "Atividades · " + NOME[k.replace(/\d/g, "")] + " · " + k.replace(/\D/g, "") + (k.startsWith("er") ? "º ano" : "ª série")]);
-  const ABA = { topico: "capitulos", atividades: "atividades", questao: "questoes", recurso: "biblioteca", planejamento: "planejamento", config: "config" };
-  const rotulo = (id, d) => ((TOPICOS.concat(ATIVIDADES).find((t) => t[0] === id) || [])[1]) || (id.startsWith("plan:") ? "Planejamento 2027" : id.startsWith("config:") ? "Configurações" : (id.startsWith("questao:") ? ["Questão", (d || {}).exame, (d || {}).ano, (d || {}).componente, (d || {}).tema].filter(Boolean).join(" · ") + " · " : "Recurso · ") + ((d || {}).titulo || ((d || {}).enunciado || "").replace(/\s*\[imagem\]\s*/g, " ").trim() || "sem título").slice(0, 90));
+  const ABA = { topico: "capitulos", atividades: "atividades", questao: "questoes", recurso: "biblioteca", planejamento: "planejamento", config: "config", prova: "provas", matriz: "matrizes" }, PRIVADO = { prova: "Prova", matriz: "Matriz" };
+  const rotulo = (id, d) => PRIVADO[id.split(":")[0]] ? [PRIVADO[id.split(":")[0]], (d || {}).nome || (d || {}).titulo || "sem título", (d || {}).turma].filter(Boolean).join(" · ") : ((TOPICOS.concat(ATIVIDADES).find((t) => t[0] === id) || [])[1]) || (id.startsWith("plan:") ? "Planejamento 2027" : id.startsWith("config:") ? "Configurações" : (id.startsWith("questao:") ? ["Questão", (d || {}).exame, (d || {}).ano, (d || {}).componente, (d || {}).tema].filter(Boolean).join(" · ") + " · " : "Recurso · ") + ((d || {}).titulo || ((d || {}).enunciado || "").replace(/\s*\[imagem\]\s*/g, " ").trim() || "sem título").slice(0, 90));
   const selo = (s) => '<span class="st st-' + s + '">' + STATUS[s] + "</span>";
 
   async function inicio(box) {
-    const { data, error } = await sb.from("portal_conteudos").select("id,tipo,status,dados,atualizado_por,atualizado_em").in("status", ["rascunho", "revisao", "aprovado"]).order("atualizado_em", { ascending: false }).limit(1000);
+    const { data, error } = await sb.from("portal_conteudos").select("id,tipo,status,dados,atualizado_por,atualizado_em").in("tipo", Object.keys(ABA).filter((t) => !PRIVADO[t])).in("status", ["rascunho", "revisao", "aprovado"]).order("atualizado_em", { ascending: false }).limit(1000);
     if (error) return erro(error);
     box.innerHTML = [["revisao", "Aguardando revisão"], ["aprovado", "Aprovados, prontos para publicar"], ["rascunho", "Rascunhos"]].map(([s, t]) => {
       const r = data.filter((x) => x.status === s);
@@ -114,10 +114,11 @@
     const [a, h] = await Promise.all([sb.from("portal_conteudos").select("*").eq("id", o.id).maybeSingle(), sb.from("portal_historico").select("id,status,autor,criado_em,dados").eq("registro", o.id).order("id", { ascending: false }).limit(30)]);
     if (a.error) return erro(a.error);
     const row = a.data, versoes = (h.data || []).filter((v) => v.dados), original = !row && (o.tipo === "topico" || o.tipo === "atividades");
-    const botoes = me.papel === "editor" ? ["rascunho", "revisao"] : ["rascunho", "revisao", "aprovado", "publicado"].concat(row && row.publicado ? ["arquivado"] : []);
+    const botoes = o.privado ? ["rascunho"] : me.papel === "editor" ? ["rascunho", "revisao"] : ["rascunho", "revisao", "aprovado", "publicado"].concat(row && row.publicado ? ["arquivado"] : []);
+    const pdf = Provas.pdfDe(o.tipo), pdfs = o.pdfs || (pdf ? [["Baixar PDF", pdf]] : []);
     const desenhar = (d) => {
-      box.innerHTML = '<p class="muted">Situação: ' + (row ? selo(row.status) + " · " + esc(row.atualizado_por) + " em " + quando(row.atualizado_em) + (row.publicado && row.status !== "publicado" ? " · o site mostra a última versão publicada" : "") : original ? "conteúdo original do site, ainda não editado." : "novo.") + "</p>" +
-        '<form class="adm-card" id="adm-form">' + o.campos(d) + '<div class="adm-actions">' + botoes.map((s) => '<button type="button" data-st="' + s + '"' + (s === "publicado" ? "" : ' class="btn-sec"') + ">" + ACOES[s] + "</button>").join("") + (o.tipo === "config" ? "" : '<button type="button" class="btn-sec" id="adm-ver">Pré-visualizar</button>') +
+      box.innerHTML = '<p class="muted">Situação: ' + (o.privado ? (row ? "salvo por " + esc(row.atualizado_por) + " em " + quando(row.atualizado_em) : "ainda não salvo") + ". Só a equipe vê." : row ? selo(row.status) + " · " + esc(row.atualizado_por) + " em " + quando(row.atualizado_em) + (row.publicado && row.status !== "publicado" ? " · o site mostra a última versão publicada" : "") : original ? "conteúdo original do site, ainda não editado." : "novo.") + "</p>" +
+        '<form class="adm-card" id="adm-form">' + o.campos(d) + '<div class="adm-actions">' + botoes.map((s) => '<button type="button" data-st="' + s + '"' + (s === "publicado" || o.privado ? "" : ' class="btn-sec"') + ">" + (o.privado ? "Salvar" : ACOES[s]) + "</button>").join("") + pdfs.map((p, i) => '<button type="button" class="btn-sec" data-pdf="' + i + '">' + p[0] + "</button>").join("") + (row && o.copia ? '<button type="button" class="btn-sec" id="adm-copia">Fazer uma cópia</button>' : "") + (o.tipo === "config" || o.privado ? "" : '<button type="button" class="btn-sec" id="adm-ver">Pré-visualizar</button>') +
         (row && o.voltar && me.papel === "owner" ? '<button type="button" class="btn-sec perigo" id="adm-del">Excluir</button>' : "") + (o.voltar ? '<button type="button" class="btn-sec" id="adm-voltar">Voltar à lista</button>' : "") + (row && o.outra ? '<button type="button" class="btn-sec" id="adm-outra">' + o.novo + "</button>" : "") + "</div></form>" +
         (versoes.length ? '<details class="adm-versoes"><summary>Versões anteriores (' + versoes.length + ')</summary><ul class="adm-list">' + versoes.map((v, i) => "<li>" + quando(v.criado_em) + " · " + esc(v.autor) + " · " + (STATUS[v.status] || "") + ' <button type="button" class="btn-sec" data-v="' + i + '">Trazer para o formulário</button></li>').join("") + "</ul></details>" : "");
       if (o.pronto) o.pronto(d);
@@ -126,13 +127,15 @@
       f.oninput = () => { sujo = true; };
       f.querySelectorAll("[data-st]").forEach((b) => { b.onclick = () => salvar(b.dataset.st, f); });
       if ($("adm-ver")) $("adm-ver").onclick = () => { const x = ler(); if (x) previa(o, x); };
+      f.querySelectorAll("[data-pdf]").forEach((b) => { b.onclick = async () => { const x = ler(); if (!x) return; b.disabled = true; await pdfs[+b.dataset.pdf][1](x, o.id); b.disabled = false; }; });
+      if ($("adm-copia")) $("adm-copia").onclick = () => { if (!podeSair()) return; sujo = false; o.copia(row.dados); };
       if ($("adm-voltar")) $("adm-voltar").onclick = () => { if (podeSair()) { sujo = false; o.voltar(); } };
       if ($("adm-outra")) $("adm-outra").onclick = () => { if (podeSair()) { sujo = false; o.outra(); } };
       if ($("adm-del")) $("adm-del").onclick = async () => {
-        if (!window.confirm("Excluir de vez? O texto continua no histórico.")) return;
+        if (!window.confirm("Excluir de vez? O conteúdo continua no histórico.")) return;
         const r = await sb.from("portal_conteudos").delete().eq("id", o.id);
         if (r.error) return erro(r.error);
-        if (row.dados.arquivo || row.dados.imagem) await sb.storage.from("portal-biblioteca").remove([row.dados.arquivo || row.dados.imagem]);
+        if (!o.privado && (row.dados.arquivo || row.dados.imagem)) await sb.storage.from("portal-biblioteca").remove([row.dados.arquivo || row.dados.imagem]);
         sujo = false; await App.refresh(); await o.voltar(); msg("Excluído.", "ok");
       };
       box.querySelectorAll("[data-v]").forEach((b) => { b.onclick = () => { if (!podeSair()) return; desenhar(versoes[+b.dataset.v].dados); sujo = true; msg("Versão antiga no formulário. Salve ou publique para valer."); $("adm-form").scrollIntoView(); }; });
@@ -148,7 +151,7 @@
       if (r.error && r.error.code !== "23505") return erro(r.error);
       if (r.error || !r.data.length) return msg("Outra pessoa salvou este conteúdo enquanto você editava. Copie seu texto e abra o item de novo.", "err");
       sujo = false;
-      msg({ publicado: "Publicado! Já aparece no site.", arquivado: "Arquivado.", revisao: "Enviado para revisão.", aprovado: "Aprovado.", rascunho: "Rascunho salvo." }[st], "ok");
+      msg({ publicado: "Publicado! Já aparece no site.", arquivado: "Arquivado.", revisao: "Enviado para revisão.", aprovado: "Aprovado.", rascunho: o.privado ? "Salvo." : "Rascunho salvo." }[st], "ok");
       if (st === "publicado" || st === "arquivado") App.refresh();
       await editor(box, o);
     }
@@ -179,8 +182,8 @@
       const p = id.split(":"), x = D.top[p[1]][+p[2]];
       editor(b, {
         id, tipo: "topico", padrao: Object.assign({ imgs: (D.img[p[1]] || [])[+p[2]] || [] }, x),
-        campos: (d) => area("f-t", "Texto do capítulo (deixe uma linha em branco entre parágrafos)", d.t.join("\n\n"), 14) + area("f-c", "Glossário (um por linha, no formato Termo: definição)", d.c.map((c) => /: /.test(c) || !D.glossario[c] ? c : c + ": " + D.glossario[c]).join("\n"), 5) + area("f-r", "Perguntas de revisão (uma por linha)", d.r.join("\n")) + area("f-f", "Referências (uma por linha)", d.f.join("\n")) + area("f-i", "Imagens: nome do artigo da Wikipédia em português (um por linha; o primeiro fica em destaque)", (d.imgs || []).join("\n")),
-        ler: () => { const d = { t: val("f-t").split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean), c: lines(val("f-c")), r: lines(val("f-r")), f: lines(val("f-f")), imgs: lines(val("f-i")) }; if (!d.t.length) throw Error("O texto do capítulo não pode ficar vazio."); return d; }
+        campos: (d) => area("f-t", "Texto do capítulo (deixe uma linha em branco entre parágrafos; para um subtítulo, comece a linha com ## )", d.t.join("\n\n"), 20) + area("f-c", "Glossário (um por linha, no formato Termo: definição)", d.c.map((c) => /: /.test(c) || !D.glossario[c] ? c : c + ": " + D.glossario[c]).join("\n"), 5) + area("f-r", "Perguntas de revisão (uma por linha)", d.r.join("\n")) + area("f-f", "Referências (uma por linha)", d.f.join("\n")) + area("f-i", "Imagens: nome do artigo da Wikipédia em português (um por linha; o primeiro fica em destaque)", (d.imgs || []).join("\n")),
+        ler: () => { const d = { t: val("f-t").replace(/^(##.*)$/gm, "$1\n").replace(/([^\n])\n(##)/g, "$1\n\n$2").split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean), c: lines(val("f-c")), r: lines(val("f-r")), f: lines(val("f-f")), imgs: lines(val("f-i")) }; if (!d.t.length) throw Error("O texto do capítulo não pode ficar vazio."); return d; }
       });
     });
   }
@@ -196,18 +199,19 @@
 
   // Lista + editor, para questões e recursos.
   async function colecao(box, abrir, tipo, novo, montar) {
-    const abre = (id) => { msg(""); editor(box, Object.assign({ id, tipo, novo, voltar: () => colecao(box, null, tipo, novo, montar), outra: () => { abre(tipo + ":" + crypto.randomUUID()); window.scrollTo(0, 0); } }, montar)); };
+    const abre = (id, base) => { msg(base ? "Cópia no formulário. Mude o que precisar e salve." : ""); editor(box, Object.assign({ id, tipo, novo, copia: montar.privado && ((d) => { const c = JSON.parse(JSON.stringify(d)), k = tipo === "prova" ? "titulo" : "nome"; c[k] = (c[k] + " (cópia)").slice(0, 140); abre(tipo + ":" + crypto.randomUUID(), c); window.scrollTo(0, 0); }), voltar: () => colecao(box, null, tipo, novo, montar), outra: () => { abre(tipo + ":" + crypto.randomUUID()); window.scrollTo(0, 0); } }, montar, base ? { padrao: base } : {})); };
     if (abrir) return abre(abrir);
     const { data, error } = await sb.from("portal_conteudos").select("id,status,versao,dados").eq("tipo", tipo).order("atualizado_em", { ascending: false }).order("id").limit(1000);
     if (error) return erro(error);
     // Publicar várias: só questões, só para quem pode publicar; publicadas e arquivadas ficam de fora.
     const lote = tipo === "questao" && me.papel !== "editor", podeIr = (x) => lote && !["publicado", "arquivado"].includes(x.status);
+    const marca = (x) => montar.privado ? "" : selo(x.status) + " ";
     const cap = (x) => (TOPICOS.find((t) => t[0] === x.dados.capitulo) || [])[1] || "";
     box.innerHTML = '<p><button type="button" id="adm-novo">' + novo + '</button></p><label for="adm-filtro">Procurar' + (tipo === "questao" ? " (prova, ano, tema, série ou capítulo)" : "") + '</label><input id="adm-filtro" type="search"' + (tipo === "questao" ? ' placeholder="Exemplo: fuvest 2025"' : "") + ">" +
       (data.some(podeIr) ? '<div class="adm-bar adm-lote"><label><input type="checkbox" id="adm-todas"> Marcar todas as que aparecem na lista</label><button type="button" id="adm-publicar" disabled>Publicar marcadas</button></div>' : "") +
-      '<ul class="adm-list">' + data.map((x, i) => '<li data-i="' + i + '">' + (podeIr(x) ? '<label class="adm-marca"><input type="checkbox"><span>' + selo(x.status) + " " + esc(rotulo(x.id, x.dados)) + "</span></label>" : selo(x.status) + " " + esc(rotulo(x.id, x.dados))) + ' <button type="button" class="btn-sec" data-id="' + esc(x.id) + '">Editar</button></li>').join("") + "</ul>" + (data.length ? "" : '<p class="muted">Nada cadastrado ainda.</p>');
+      '<ul class="adm-list">' + data.map((x, i) => '<li data-i="' + i + '">' + (podeIr(x) ? '<label class="adm-marca"><input type="checkbox"><span>' + selo(x.status) + " " + esc(rotulo(x.id, x.dados)) + "</span></label>" : marca(x) + esc(rotulo(x.id, x.dados))) + ' <button type="button" class="btn-sec" data-id="' + esc(x.id) + '">Editar</button></li>').join("") + "</ul>" + (data.length ? "" : '<p class="muted">Nada cadastrado ainda.</p>');
     $("adm-novo").onclick = () => abre(tipo + ":" + crypto.randomUUID());
-    const itens = [...box.querySelectorAll("li")], busca = data.map((x) => App.norm(STATUS[x.status] + " " + rotulo(x.id, x.dados) + " " + cap(x)));
+    const itens = [...box.querySelectorAll("li")], busca = data.map((x) => App.norm((montar.privado ? "" : STATUS[x.status]) + " " + rotulo(x.id, x.dados) + " " + cap(x)));
     const caixa = (li) => li.querySelector("input"), marcadas = () => itens.filter((li) => caixa(li) && caixa(li).checked);
     const contar = () => {
       if (!$("adm-publicar")) return;
@@ -457,5 +461,6 @@
       $("adm-s").reset(); msg("Senha trocada.", "ok");
     };
   }
+  const Provas = window.PortalProvas({ $, esc, msg, erro, area, campo, lista, val, lines, falta, sb, colecao, rotulo, TOPICOS, ATIVIDADES, EXEMPLO, mudou: () => { sujo = true; } });
   window.PortalAdmin = { mount };
 })();

@@ -8,12 +8,14 @@ Site estático (HTML, CSS e JavaScript puro, sem build) com painel administrativ
 | `assets/app.js` | Endereços (`#/...`), páginas, busca, imagens e aplicação do que foi publicado no painel |
 | `assets/data.js` | Progressão, matriz do 6º ao 9º, séries, planejamento, PPI e listas dos filtros |
 | `assets/conteudo.js` | Resumos, habilidades, atividades e fontes |
-| `assets/topicos-{fil,soc,er}.js` | Texto original dos 73 capítulos |
+| `assets/topicos-{fil,soc,er}.js` | Texto original dos 73 capítulos. Parágrafo que começa com `## ` vira subtítulo |
 | `assets/glossario.js` | Definições dos termos dos glossários |
 | `assets/imagens.js` | Artigos da Wikipédia que ilustram cada capítulo |
 | `assets/imagens-dados.js` | Endereço, autor e licença de cada imagem (artigos novos são buscados na hora) |
 | `assets/legal.js` | Termos de uso e política de privacidade |
 | `assets/admin.js`, `assets/config.js` | Painel e conexão com o Supabase (carregados só em `#/admin`) |
+| `assets/provas.js` | Matrizes, montagem de provas e todos os PDFs do painel |
+| `assets/vendor/pdfmake.js`, `assets/vendor/fontes` | pdfmake 0.3.16 e fontes livres equivalentes a Arial e Times (baixados só ao gerar um PDF; licenças em `LICENCAS.txt`) |
 | `assets/vendor/supabase.js` | supabase-js 2.120.1, idêntico ao pacote oficial |
 | `supabase/migrations`, `supabase/functions` | Banco, permissões, fluxo editorial e função de convites |
 | `vercel.json` | Cabeçalhos de segurança (CSP etc.) |
@@ -25,6 +27,8 @@ Site estático (HTML, CSS e JavaScript puro, sem build) com painel administrativ
 - **Conteúdo:** uma tabela só, `portal_conteudos`. `dados` é a versão de trabalho e `publicado` é a cópia que o visitante lê; por isso um rascunho novo não tira do ar o que já foi publicado.
 - **Questões:** o formulário tem exemplo pronto, um campo por alternativa e a opção de colar a questão inteira (função `separar` em `admin.js`). `capitulo` (ex.: `top:fil1:0`) põe a questão também na página do capítulo; `imagem` é um arquivo do bucket `portal-biblioteca`, e a linha `[imagem]` no enunciado marca o lugar dela.
 - **Publicar várias:** na aba Questões, revisor e administrador marcam as questões e publicam juntas. Cada uma é publicada separadamente; as que tiverem erro ficam de fora, com o motivo.
+- **Matrizes e provas:** tipos `matriz` e `prova`, sempre rascunho (o banco impede publicar): só a equipe vê. A matriz guarda cabeçalho, papel, margens, letra, espaçamento, colunas e rodapé; a prova guarda os blocos (questão, pergunta aberta, texto de apoio) e a matriz escolhida.
+- **PDF:** gerado no navegador, sem servidor. As fontes têm só os caracteres latinos usuais; o hífen inseparável (U+2011) aponta para o hífen comum, porque `provas.js` o usa para evitar espaços errados no texto justificado.
 - **Carregamento:** as questões são baixadas à parte: o capítulo busca só as dele; o banco e a busca baixam todas, uma vez, e mostram 10 por vez.
 - **Importação de 28/12/2026:** 308 questões (ENEM, ENEM PPL, Fuvest e Unicamp) entraram como rascunho, com autor "importação do PDF". A regra do banco foi aberta só para isso (migrações `importacao_temporaria_abrir` e `importacao_temporaria_fechar`) e voltou ao texto original.
 - **Primeiro administrador:** cadastrado direto no banco. Nunca pôr e-mails, convites ou chaves secretas no repositório, que é público.
