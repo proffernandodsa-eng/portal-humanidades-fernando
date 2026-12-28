@@ -51,7 +51,7 @@
     D.top[k].forEach(function (x, i) { var title = comp === "er" ? D.er[n].conteudos[i] : D[comp][n][1][i]; index.push(["Resumo · " + title, x.t.join(" ") + " " + x.c.join(" "), base + n + "/" + (i + 1)]); });
   });
   (D.recursos || []).forEach(function (x) { index.push(["Biblioteca · " + x.categoria, x.titulo + " — " + (x.descricao || ""), "#/biblioteca"]); });
-  (D.questoes || []).forEach(function (x) { index.push(["Questão · " + x.componente, String(x.enunciado || "").replace(/\s*\[imagem\]\s*/g, " "), "#/banco-de-questoes"]); });
+  (D.questoes || []).forEach(function (x) { index.push(["Questão · " + x.componente, String(x.enunciado || "").replace(/\s*\[imagem\]\s*/g, " "), "#/banco-de-questoes?q=" + encodeURIComponent(x.tema || "")]); });
   }
   var norm = function (s) { return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); };
 
@@ -94,12 +94,13 @@
         "<section><h2>Preferências Apostólicas Universais</h2>" + ul(D.paus) + '<p class="muted">Marcadores opcionais: usar só quando houver relação real com o conteúdo.</p></section>' +
         "<section><h2>Referenciais inacianos</h2>" + ul(D.referenciais) + "</section>";
     },
-    "banco-de-questoes": function () {
-      var sel = function (id, label, opts) { return '<label>' + esc(label) + '<select id="' + id + '"><option value="">Todos</option>' + opts.map(function (o) { return "<option>" + esc(o) + "</option>"; }).join("") + "</select></label>"; };
-      return crumbs([["Banco de questões"]]) + hero("ENEM e vestibulares", "Banco de questões", "Questões oficiais referenciadas, autorais, adaptadas e comentadas, com fonte, gabarito conferido e habilidade BNCC.") +
-        '<form class="filters" aria-label="Filtros">' + sel("f-exame", "Exame", ["ENEM", "UFMG", "UNICAMP", "FUVEST", "UNESP", "PUC", "Autoral"]) + sel("f-comp", "Componente", D.componentes) + sel("f-dif", "Dificuldade", D.dificuldades) + sel("f-fmt", "Formato", D.formatos) + "</form>" +
-        '<div id="q-list">' + questionList() + "</div>" +
-        "<section><h2>Modos de estudo previstos</h2>" + ul(["Treino por tema", "Treino por habilidade", "Lista personalizada", "Simulado cronometrado ou sem tempo", "Revisão de erros e questões favoritas", "Relatório de desempenho por assunto", "Exportação para PDF"]) + "</section>";
+    "banco-de-questoes": function (q) {
+      var qs = D.questoes || [], unicos = function (k) { return qs.map(function (x) { return x[k]; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }).sort(); };
+      // Só aparecem filtros e opções que existem nas questões publicadas.
+      var sel = function (id, label, opts) { return opts.length < 2 ? "" : '<label>' + esc(label) + '<select id="' + id + '"><option value="">Todos</option>' + opts.map(function (o) { return "<option>" + esc(o) + "</option>"; }).join("") + "</select></label>"; };
+      return crumbs([["Banco de questões"]]) + hero("ENEM e vestibulares", "Banco de questões", "Questões de provas oficiais, com o link da prova, o gabarito e uma resolução comentada.") +
+        (qs.length ? '<form class="filters" aria-label="Filtros"><label>Palavra<input id="f-q" type="search" placeholder="Ex.: Kant, trabalho, racismo" value="' + esc(q) + '"></label>' + sel("f-exame", "Prova", unicos("exame")) + sel("f-ano", "Ano", unicos("ano").reverse()) + sel("f-comp", "Componente", unicos("componente")) + sel("f-dif", "Dificuldade", D.dificuldades.filter(function (x) { return unicos("dificuldade").indexOf(x) > -1; })) + sel("f-fmt", "Formato", unicos("formato")) + "</form>" : "") +
+        '<div id="q-list">' + questionList({ q: q }) + "</div>";
     },
     "biblioteca": function () {
       return crumbs([["Biblioteca"]]) + hero("Recursos", "Biblioteca de recursos") + D.categorias.map(function (t) {
@@ -158,10 +159,6 @@
       '<p class="src">' + esc(x.autor) + " · " + esc(x.fonte) + " · " + esc(x.licenca) + "</p>" + (href ? '<p><a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">Abrir recurso<span class="sr">: ' + esc(x.titulo) + " (nova aba)</span></a></p>" : "") + "</article>";
   }
 
-  function topicQuestions(id) {
-    var qs = (D.questoes || []).filter(function (q) { return q.capitulo === id; });
-    return qs.length ? '<section><h2>Questões de vestibular sobre este capítulo (' + qs.length + ")</h2>" + qs.map(questionCard).join("") + "</section>" : "";
-  }
   function topic(k, n, i, title, back, backLabel, kicker, codesStr) {
     var x = ((D.top || {})[k + n] || [])[i];
     if (!x) return null;
@@ -179,7 +176,7 @@
       '<aside class="side glossary"><h2>Glossário</h2><dl>' + x.c.map(function (c) { var q = c.split(/: | — /); if (!q[1] && own(D.glossario, c)) q[1] = D.glossario[c]; return "<dt>" + esc(q[0]) + "</dt>" + (q[1] ? "<dd>" + esc(q.slice(1).join(": ")) + "</dd>" : ""); }).join("") + "</dl></aside>" +
       '<aside class="side review"><h2>Revise o capítulo</h2>' + ol(x.r) + "</aside>" +
       '<section class="refs"><h2>Para saber mais</h2>' + ul(x.f) + '<p class="credit">Imagens: Wikimedia Commons, com licenças livres indicadas na página de cada arquivo.</p></section>' +
-      '<footer class="page-foot"><span>' + esc(parts[0]) + " · " + esc(parts[1]) + '</span><span class="pg">' + (i + 1) + " / " + list.length + "</span></footer></article>" + topicQuestions("top:" + k + n + ":" + i) +
+      '<footer class="page-foot"><span>' + esc(parts[0]) + " · " + esc(parts[1]) + '</span><span class="pg">' + (i + 1) + " / " + list.length + "</span></footer></article>" + (k === "er" ? "" : '<section id="q-cap" data-cap="top:' + k + n + ":" + i + '"></section>') +
       '<nav class="pager" aria-label="Outros capítulos">' + (i > 0 ? '<a href="#' + base.slice(1) + i + '">← ' + esc(list[i - 1]) + "</a>" : '<a href="' + back + '">← ' + esc(parts[1]) + "</a>") + (i + 1 < list.length ? '<a href="#' + base.slice(1) + (i + 2) + '">' + esc(list[i + 1]) + " →</a>" : '<a href="' + back + '">Voltar ao sumário →</a>') + "</nav>";
   }
   // Busca no navegador a imagem livre de cada artigo da Wikipédia indicado; sem resposta, a figura some.
@@ -216,21 +213,68 @@
     return p.map(function (t, i) { return (i === 1 ? img : "") + (t ? '<p class="pre">' + esc(t) + "</p>" : ""); }).join("");
   }
   function questionCard(q) {
-    return '<article class="card static q"><span class="kicker">' + esc([q.componente, q.exame, q.ano, q.dificuldade, q.formato].filter(Boolean).join(" · ")) + "</span>" + questionText(q) +
+    return '<article class="card static q"><span class="kicker">' + esc([q.componente, q.exame, q.ano, q.dificuldade, q.formato].filter(Boolean).join(" · ")) + "</span>" + (q.tema ? "<h3>" + esc(q.tema) + "</h3>" : "") + questionText(q) +
       (q.alternativas && q.alternativas.length ? '<ol type="A">' + q.alternativas.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + "</ol>" : "") +
-      "<details><summary>Ver gabarito e resolução</summary>" + (q.gabarito ? "<p><b>Gabarito: " + esc(q.gabarito) + "</b></p>" : "") + (q.explicacao ? '<p class="pre">' + esc(q.explicacao) + "</p>" : "") + (q.habilidade ? "<p><code>" + esc(q.habilidade) + "</code></p>" : "") + '<p class="src">Fonte: ' + esc(q.fonte || "—") + " · " + esc(q.licenca || "") + "</p></details></article>";
+      "<details><summary>Ver gabarito e resolução</summary>" + (q.gabarito ? "<p><b>Gabarito: " + esc(q.gabarito) + "</b></p>" : "") + (q.explicacao ? '<p class="pre">' + esc(q.explicacao) + "</p>" : "") + (q.habilidade ? "<p><code>" + esc(q.habilidade) + "</code></p>" : "") + '<p class="src">Fonte: ' + esc(q.fonte || "—").replace(/https:\/\/(?:&amp;|[^\s|&<])+/g, '<a href="$&" target="_blank" rel="noopener noreferrer">$&</a>') + " · " + esc(q.licenca || "") + "</p></details></article>";
   }
+  var POR_VEZ = 10, filtradas = [];
   function questionList(f) {
-    f = f || {};
-    var qs = (D.questoes || []).filter(function (q) { return (!f.exame || (q.exame || "").toUpperCase().indexOf(f.exame.toUpperCase()) === 0) && (!f.comp || q.componente === f.comp) && (!f.dif || q.dificuldade === f.dif) && (!f.fmt || q.formato === f.fmt); });
-    if (!qs.length) return empty((D.questoes || []).length ? "Nenhuma questão com esses filtros." : "Nenhuma questão publicada ainda. Toda questão passa por conferência de gabarito, fonte e licença antes de aparecer aqui.");
-    return '<p class="muted" role="status">' + qs.length + " questão(ões)</p>" + qs.map(questionCard).join("");
+    if (!D.questoes) return '<p class="muted" role="status">Carregando questões…</p>';
+    var t = norm(f.q || "").split(/\s+/).filter(Boolean);
+    filtradas = D.questoes.filter(function (q) {
+      if ((f.exame && q.exame !== f.exame) || (f.ano && q.ano !== f.ano) || (f.comp && q.componente !== f.comp) || (f.dif && q.dificuldade !== f.dif) || (f.fmt && q.formato !== f.fmt)) return false;
+      if (!t.length) return true;
+      var texto = norm([q.exame, q.ano, q.componente, q.tema, q.enunciado, (q.alternativas || []).join(" ")].join(" "));
+      return t.every(function (p) { return texto.indexOf(p) > -1; });
+    });
+    if (!filtradas.length) return empty(D.questoes.length ? "Nenhuma questão com esses filtros." : "Nenhuma questão publicada ainda. Toda questão passa por conferência de gabarito, fonte e licença antes de aparecer aqui.");
+    return '<p class="muted" role="status">' + filtradas.length + (filtradas.length === 1 ? " questão" : " questões") + "</p>" + filtradas.slice(0, POR_VEZ).map(questionCard).join("") + maisBotao(POR_VEZ);
   }
-  document.addEventListener("change", function (e) {
+  function maisBotao(n) { var r = filtradas.length - n; return r > 0 ? '<p class="mais"><button type="button" data-mais="' + n + '">Mostrar mais ' + Math.min(r, POR_VEZ) + "</button> <span class=\"muted\">" + n + " de " + filtradas.length + "</span></p>" : ""; }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-mais]"); if (!b) return;
+    var n = +b.getAttribute("data-mais"), box = b.closest("#q-list, #q-cap"), p = b.closest(".mais");
+    p.insertAdjacentHTML("beforebegin", filtradas.slice(n, n + POR_VEZ).map(questionCard).join("")); p.outerHTML = maisBotao(n + POR_VEZ);
+    var novo = box.querySelectorAll(".q")[n]; novo.setAttribute("tabindex", "-1"); novo.focus({ preventScroll: true });
+  });
+  function filtrar(e) {
     if (!e.target.closest || !e.target.closest(".filters")) return;
     var v = function (id) { var el = document.getElementById(id); return el ? el.value : ""; };
-    var box = document.getElementById("q-list"); if (box) box.innerHTML = questionList({ exame: v("f-exame"), comp: v("f-comp"), dif: v("f-dif"), fmt: v("f-fmt") });
-  });
+    var box = document.getElementById("q-list"); if (box) box.innerHTML = questionList({ q: v("f-q"), exame: v("f-exame"), ano: v("f-ano"), comp: v("f-comp"), dif: v("f-dif"), fmt: v("f-fmt") });
+  }
+  document.addEventListener("change", filtrar);
+  document.addEventListener("input", function (e) { if (e.target.id === "f-q") filtrar(e); });
+  // As questões pesam mais que o resto do site: a página do capítulo baixa só as dela; o banco e a busca baixam todas, uma vez.
+  var baixadas = {};
+  function questoes(cap) {
+    if (D.questoes) return Promise.resolve(cap ? D.questoes.filter(function (q) { return q.capitulo === cap; }) : D.questoes);
+    if (!baixadas[cap]) {
+      baixadas[cap] = publicados("tipo=eq.questao&publicado=not.is.null" + (cap ? "&publicado->>capitulo=eq." + encodeURIComponent(cap) : "")).then(function (rs) {
+        return rs.map(function (r) { return r.publicado; }).filter(Boolean).sort(function (a, b) { return String(b.ano || "").localeCompare(String(a.ano || "")) || String(a.exame || "").localeCompare(String(b.exame || "")); });
+      });
+      baixadas[cap].catch(function () { delete baixadas[cap]; });
+    }
+    return baixadas[cap];
+  }
+  function mostrarQuestoes(path) {
+    var box = document.getElementById("q-cap"), onde = location.hash;
+    if (box) return questoes(box.getAttribute("data-cap")).then(function (qs) {
+      if (!box.isConnected || !qs.length) return;
+      filtradas = qs;
+      box.innerHTML = "<h2>Questões de vestibular sobre este capítulo (" + qs.length + ")</h2>" + qs.slice(0, POR_VEZ).map(questionCard).join("") + maisBotao(POR_VEZ);
+    }).catch(function () { /* o capítulo continua legível sem as questões */ });
+    if (D.questoes || (path !== "banco-de-questoes" && path !== "busca")) return;
+    questoes("").then(function (qs) {
+      if (D.questoes) return;
+      D.questoes = qs; buildIndex();
+      if (location.hash !== onde) return /^#\/(banco-de-questoes|busca)/.test(location.hash) ? render(true) : null;
+      var campo = document.activeElement, id = campo && campo.tagName === "INPUT" ? campo.id : "", texto = id ? campo.value : "";
+      render(true);
+      if (id && (campo = document.getElementById(id))) { campo.value = texto; campo.focus(); }
+    }).catch(function () {
+      var b = document.getElementById("q-list"); if (b) b.innerHTML = empty("Não foi possível carregar as questões. Verifique a conexão e abra a página de novo.");
+    });
+  }
   function ppiBlock() {
     return '<section><h2>Paradigma Pedagógico Inaciano</h2><ol class="ppi">' + D.ppi.map(function (p) { return "<li><h3>" + esc(p[0]) + "</h3><p>" + esc(p[1]) + "</p></li>"; }).join("") + "</ol></section>";
   }
@@ -278,6 +322,7 @@
     if (render.started && !keep) main.focus({ preventScroll: true });
     render.started = true;
     loadImages();
+    mostrarQuestoes(path);
     if (path === "admin") openAdmin();
   }
 
@@ -306,26 +351,30 @@
   var original = JSON.stringify({ top: D.top, img: D.img, atividades: D.atividades });
   function applyPublished(rows) {
     var o = JSON.parse(original);
-    D.top = o.top; D.img = o.img; D.atividades = o.atividades; D.questoes = []; D.recursos = []; D.plano = null; D.config = {};
+    D.top = o.top; D.img = o.img; D.atividades = o.atividades; D.recursos = []; D.plano = null; D.config = {};
     rows.forEach(function (r) {
       var p = r.id.split(":"), d = r.publicado;
       if (!d) return;
       if (r.tipo === "topico" && own(D.top, p[1]) && D.top[p[1]][+p[2]]) { D.top[p[1]][+p[2]] = { t: d.t || [], c: d.c || [], r: d.r || [], f: d.f || [] }; if (d.imgs && D.img[p[1]]) D.img[p[1]][+p[2]] = d.imgs; }
       else if (r.tipo === "atividades" && own(D.atividades, p[1])) D.atividades[p[1]] = d.itens || [];
       else if (r.tipo === "planejamento") D.plano = d;
-      else if (r.tipo === "questao") D.questoes.push(d);
       else if (r.tipo === "recurso") D.recursos.push(d);
       else if (r.tipo === "config") D.config = d;
     });
     buildIndex();
   }
-  function refresh() {
+  function publicados(filtro) {
     var C = window.PORTAL_CFG || {};
-    if (!C.url) return Promise.resolve();
+    if (!C.url) return Promise.resolve([]);
     var all = [], page = function (from) {
-      return fetch(C.url + "/rest/v1/portal_conteudos?select=id,tipo,publicado&order=id&offset=" + from + "&limit=1000", { headers: { apikey: C.key } }).then(function (r) { if (!r.ok) throw r.status; return r.json(); }).then(function (d) { all = all.concat(d); return d.length === 1000 ? page(from + 1000) : all; });
+      return fetch(C.url + "/rest/v1/portal_conteudos?select=id,tipo,publicado&" + filtro + "&order=id&offset=" + from + "&limit=1000", { headers: { apikey: C.key } }).then(function (r) { if (!r.ok) throw r.status; return r.json(); }).then(function (d) { all = all.concat(d); return d.length === 1000 ? page(from + 1000) : all; });
     };
-    return page(0).then(applyPublished).catch(function () { /* mantém o conteúdo original */ });
+    return page(0);
+  }
+  // Responde se chegou algo que muda a tela.
+  function refresh(tudo) {
+    if (tudo !== false) { D.questoes = null; baixadas = {}; }
+    return publicados("tipo=neq.questao&publicado=not.is.null").then(function (rs) { var antes = D.recursos; applyPublished(rs); return rs.length > 0 || (antes || []).length > 0; }).catch(function () { return false; /* mantém o conteúdo original */ });
   }
 
   // Pré-visualização usada pelo painel.
@@ -348,5 +397,5 @@
   buildIndex();
   window.addEventListener("hashchange", render);
   render();
-  refresh().then(function () { if (!/^#\/admin/.test(location.hash) && !/^(INPUT|SELECT)$/.test((document.activeElement || {}).tagName)) render(true); });
+  refresh(false).then(function (mudou) { if (mudou && !/^#\/admin/.test(location.hash) && !/^(INPUT|SELECT)$/.test((document.activeElement || {}).tagName)) render(true); });
 })();

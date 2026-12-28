@@ -25,10 +25,11 @@ Site estático (HTML, CSS e JavaScript puro, sem build) com painel administrativ
 - **Conteúdo:** uma tabela só, `portal_conteudos`. `dados` é a versão de trabalho e `publicado` é a cópia que o visitante lê; por isso um rascunho novo não tira do ar o que já foi publicado.
 - **Questões:** o formulário tem exemplo pronto, um campo por alternativa e a opção de colar a questão inteira (função `separar` em `admin.js`). `capitulo` (ex.: `top:fil1:0`) põe a questão também na página do capítulo; `imagem` é um arquivo do bucket `portal-biblioteca`, e a linha `[imagem]` no enunciado marca o lugar dela.
 - **Publicar várias:** na aba Questões, revisor e administrador marcam as questões e publicam juntas. Cada uma é publicada separadamente; as que tiverem erro ficam de fora, com o motivo.
+- **Carregamento:** as questões são baixadas à parte: o capítulo busca só as dele; o banco e a busca baixam todas, uma vez, e mostram 10 por vez.
 - **Importação de 28/12/2026:** 308 questões (ENEM, ENEM PPL, Fuvest e Unicamp) entraram como rascunho, com autor "importação do PDF". A regra do banco foi aberta só para isso (migrações `importacao_temporaria_abrir` e `importacao_temporaria_fechar`) e voltou ao texto original.
 - **Primeiro administrador:** cadastrado direto no banco. Nunca pôr e-mails, convites ou chaves secretas no repositório, que é público.
 
 ## Pendências
-- Preencher o planejamento 2027, as questões, a biblioteca e o e-mail público de contato (painel, aba Configurações).
+- Preencher o planejamento 2027, a biblioteca e o e-mail público de contato (painel, aba Configurações).
 - Revisão pedagógica dos textos, do glossário e das imagens, e revisão jurídica dos termos.
 - Ligar a Vercel ao GitHub para publicar a cada push.

@@ -1,4 +1,4 @@
-// Percorre o site inteiro no computador e no celular. Uso: node tests/site.test.js [url]
+// Percorre o site inteiro no computador, no tablet e no celular. Uso: node tests/site.test.js [url]
 const { chromium } = require("playwright"), http = require("http"), fs = require("fs"), path = require("path");
 const root = path.join(__dirname, ".."), errs = [], fail = (m) => errs.push(m);
 const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
@@ -19,7 +19,7 @@ const PUBLICADO = [
   await new Promise((ok) => srv.listen(0, ok));
   const base = process.argv[2] || `http://localhost:${srv.address().port}/`;
   const br = await chromium.launch();
-  for (const [name, width] of [["computador", 1280], ["celular", 375]]) {
+  for (const [name, width] of [["computador", 1366], ["tablet", 820], ["celular", 375]]) {
     const page = await (await br.newContext({ viewport: { width, height: 800 } })).newPage();
     let mode = "ok", where = "";
     page.on("pageerror", (e) => fail(`${name} ${where}: erro JS ${e.message}`));
@@ -32,7 +32,7 @@ const PUBLICADO = [
     await page.route(/^https:\/\/(upload|thumb)\.wikimedia\.org\//, (rt) => mode === "ok" ? rt.fulfill({ body: PIX, contentType: "image/png" }) : rt.abort());
     page.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) fail(`${name} ${where}: ${m.text()}`); });
     let publicado = [];
-    await page.route("https://*.supabase.co/**", (rt) => rt.fulfill({ json: publicado, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" } }));
+    await page.route("https://*.supabase.co/**", (rt) => { const u = new URL(rt.request().url()).searchParams, cap = u.get("publicado->>capitulo"); return rt.fulfill({ json: publicado.filter((x) => (x.tipo === "questao") === (u.get("tipo") === "eq.questao") && (!cap || cap === "eq." + x.publicado.capitulo)), headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" } }); });
     const go = async (h) => { where = h; await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(25); };
     await page.goto(base);
     const seen = new Set(["#/"]), queue = ["#/"]; let chapters = 0;
@@ -67,12 +67,12 @@ const PUBLICADO = [
     publicado = PUBLICADO; await page.goto(base + "?2#/filosofia/1/1"); await page.reload(); await page.waitForTimeout(300);
     if (!(await page.locator(".book").textContent()).includes("zebrafish")) fail("conteúdo publicado não apareceu");
     if (await count(".q") !== 1 || await count(".q-img") !== 1) fail("questão no capítulo");
-    await go("#/filosofia/1/2"); if (await count(".q")) fail("questão no capítulo errado");
+    await go("#/filosofia/1/2"); await page.waitForTimeout(100); if (await count(".q")) fail("questão no capítulo errado");
     await go("#/busca?q=zebrafish"); if (!(await count(".results li"))) fail("busca não acha conteúdo publicado");
-    await go("#/banco-de-questoes"); if (await count(".q") !== 2) fail("questão publicada"); if (await count(".q-img") !== 2 || (await page.locator("#q-list").textContent()).includes("[imagem]")) fail("imagem da questão"); await page.selectOption("#f-fmt", "Gráfico"); if (await count(".q")) fail("filtro de formato");
+    await go("#/banco-de-questoes"); await page.waitForTimeout(150); if (await count(".q") !== 2) fail("questão publicada"); if (await count(".q-img") !== 2 || (await page.locator("#q-list").textContent()).includes("[imagem]")) fail("imagem da questão"); await page.selectOption("#f-comp", "Sociologia"); if (await count(".q") !== 1) fail("filtro"); await page.fill("#f-q", "zzz"); if (await count(".q")) fail("filtro por palavra");
     await go("#/biblioteca"); if (await count('main a[href^="javascript"]') || !(await page.locator("main").textContent()).includes("Recurso ruim")) fail("link inseguro na biblioteca");
     if (await page.evaluate(() => window.xss)) fail("XSS em conteúdo publicado");
-    if (width === 375) { await page.click(".menu-btn"); if (!(await page.locator("#nav a").first().isVisible())) fail("menu do celular"); }
+    if (width < 1240) { await page.click(".menu-btn"); if (!(await page.locator("#nav a").first().isVisible())) fail("menu do celular"); }
     console.log(`${name}: ${seen.size} páginas, ${chapters} capítulos`);
   }
   await br.close(); srv.close();
