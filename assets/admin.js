@@ -14,7 +14,7 @@
   let me = null, convite = "", sujo = false, ocioso = 0;
 
   let some = 0;
-  const msg = (t, kind) => { const m = $("adm-msg"); clearTimeout(some); if (m) { m.textContent = t; m.className = "adm-msg " + (kind || ""); if (kind === "ok") some = setTimeout(() => { m.textContent = ""; }, 8000); } };
+  const msg = (t, kind) => { const m = $("adm-msg"); clearTimeout(some); if (m) { m.textContent = t; m.className = "adm-msg " + (kind || ""); if (kind !== "err" && !t.endsWith("…")) some = setTimeout(() => { m.textContent = ""; }, 8000); } };
   // Mensagens do banco escritas por nós chegam em português (código P0001); as demais viram um texto simples.
   const erro = (e) => msg(e.code === "P0001" ? e.message : e.code === "23505" ? "Esse registro já existe." : e.code === "42501" ? "Você não tem permissão para isso." : "Não foi possível concluir. Verifique a conexão e tente de novo.", "err");
   const podeSair = () => !sujo || window.confirm("Há alterações não salvas. Sair mesmo assim?");
