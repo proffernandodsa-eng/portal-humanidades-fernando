@@ -138,3 +138,5 @@ body,.card,.topic,.results a{overflow-wrap:break-word;hyphens:manual}
 .previa{width:min(920px,96vw);max-height:92vh;border:0;border-radius:var(--r);padding:0 1rem 1rem;background:var(--bg)}.previa::backdrop{background:rgba(20,30,45,.6)}
 .previa-bar{position:sticky;top:0;background:var(--bg);display:flex;justify-content:space-between;align-items:center;padding:.8rem 0;margin:0;z-index:2}
 button:disabled{opacity:.6;cursor:wait}textarea:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.fig{clear:both}
+@media (min-width:601px){.book-text{overflow-wrap:normal}.book-text p{overflow-wrap:normal}}

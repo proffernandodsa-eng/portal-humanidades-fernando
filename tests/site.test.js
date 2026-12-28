@@ -61,7 +61,7 @@ const PUBLICADO = [
     for (const x of ["constructor", "toString", "__proto__", "filosofia/constructor/1", "ensino-religioso/__proto__"]) { await go("#/" + x); if ((await page.locator("h1").textContent()) !== "Página não encontrada") fail("404 em " + x); }
     await go("#/atividades"); if (await count(".act") !== 30) fail("30 atividades");
     await go("#/filosofia/1/4"); await page.waitForTimeout(200); if (await count(".fig img") !== 3) fail(`${name}: imagens do capítulo`);
-    mode = "falha"; await page.evaluate(() => { window.PORTAL.imgInfo = {}; }); await go("#/filosofia/1/3"); await page.evaluate(() => document.querySelectorAll("img").forEach((i) => { i.loading = "eager"; })); await page.waitForTimeout(300);
+    mode = "falha"; await page.evaluate(() => { window.PORTAL.imgInfo = {}; }); await go("#/filosofia/1/3"); await page.evaluate(() => document.querySelectorAll("img").forEach((i) => { i.loading = "eager"; })); await page.waitForTimeout(2200);
     if (await count("figure")) fail(`${name}: figura não sumiu quando a imagem falhou`);
     publicado = PUBLICADO; await page.goto(base + "?2#/filosofia/1/1"); await page.reload(); await page.waitForTimeout(300);
     if (!(await page.locator(".book").textContent()).includes("zebrafish")) fail("conteúdo publicado não apareceu");
