@@ -8,7 +8,7 @@ Site estático (HTML, CSS e JavaScript puro, sem build) com painel administrativ
 | `assets/app.js` | Endereços (`#/...`), páginas, busca, imagens e aplicação do que foi publicado no painel |
 | `assets/data.js` | Progressão, matriz do 6º ao 9º, séries, planejamento, PPI e listas dos filtros |
 | `assets/conteudo.js` | Resumos, habilidades, atividades e fontes |
-| `assets/topicos-{fil,soc,er}.js` | Texto original dos 73 capítulos. Parágrafo que começa com `## ` vira subtítulo |
+| `assets/topicos-{fil,soc,er}.js` | Texto original dos 73 capítulos (cerca de 1.050 a 1.500 palavras cada). Parágrafo que começa com `## ` vira subtítulo e entra na lista "Neste capítulo" |
 | `assets/glossario.js` | Definições dos termos dos glossários |
 | `assets/imagens.js` | Artigos da Wikipédia que ilustram cada capítulo |
 | `assets/imagens-dados.js` | Endereço, autor e licença de cada imagem (artigos novos são buscados na hora) |
@@ -29,6 +29,7 @@ Site estático (HTML, CSS e JavaScript puro, sem build) com painel administrativ
 - **Publicar várias:** na aba Questões, revisor e administrador marcam as questões e publicam juntas. Cada uma é publicada separadamente; as que tiverem erro ficam de fora, com o motivo.
 - **Matrizes e provas:** tipos `matriz` e `prova`, sempre rascunho (o banco impede publicar): só a equipe vê. A matriz guarda cabeçalho, papel, margens, letra, espaçamento, colunas e rodapé; a prova guarda os blocos (questão, pergunta aberta, texto de apoio) e a matriz escolhida. O banco de questões também aparece na aba Matrizes (`bancoNaMatriz` em `provas.js`): as questões marcadas abrem uma prova nova já com a matriz.
 - **Matriz padrão da escola:** fica em `portal_modelos`, só no banco (a equipe lê, ninguém grava pelo site), porque o repositório é público. Aparece primeiro na aba Matrizes e já vem escolhida em prova nova; ao ser editada, a cópia salva em `portal_conteudos` com o mesmo id passa a valer. O cabeçalho "Quadro completo" reúne logotipo, dados, nota, estudante e instruções.
+- **Classificação BNCC:** `habilidade` guarda o código (ex.: `EF06ER01`) e `competencia` (1 a 6, só Ensino Religioso) a competência específica; os textos estão em `D.compER` e a função `D.bncc(q)` em `data.js`. Aparece no cartão da questão, no banco, na prova em edição e no gabarito em PDF. A BNCC não liga habilidade a competência: essa ligação é proposta do portal.
 - **Gerar por série e conteúdo:** no topo da aba Provas. Sorteia questões do banco (campo `capitulo`) e perguntas abertas do "Revise o capítulo", dividindo entre os conteúdos marcados. O botão Trocar substitui uma questão por outra do mesmo conteúdo. Os mesmos filtros existem no banco da aba Matrizes e em "Acrescentar do portal".
 - **PDF:** gerado no navegador, sem servidor. As fontes têm só os caracteres latinos usuais; o hífen inseparável (U+2011) aponta para o hífen comum, porque `provas.js` o usa para evitar espaços errados no texto justificado.
 - **Carregamento:** as questões são baixadas à parte: o capítulo busca só as dele; o banco e a busca baixam todas, uma vez, e mostram 10 por vez.

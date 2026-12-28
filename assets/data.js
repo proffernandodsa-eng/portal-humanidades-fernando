@@ -58,6 +58,20 @@ window.PORTAL = {
 
 // Listas usadas no site e no painel.
 window.PORTAL.componentes = ["Filosofia", "Sociologia", "Ensino Religioso", "Interdisciplinar"];
+// Competências específicas de Ensino Religioso (BNCC, ensino fundamental), de 1 a 6.
+window.PORTAL.compER = [
+  "Conhecer os aspectos estruturantes das diferentes tradições/movimentos religiosos e filosofias de vida, a partir de pressupostos científicos, filosóficos, estéticos e éticos.",
+  "Compreender, valorizar e respeitar as manifestações religiosas e filosofias de vida, suas experiências e saberes, em diferentes tempos, espaços e territórios.",
+  "Reconhecer e cuidar de si, do outro, da coletividade e da natureza, enquanto expressão de valor da vida.",
+  "Conviver com a diversidade de crenças, pensamentos, convicções, modos de ser e viver.",
+  "Analisar as relações entre as tradições religiosas e os campos da cultura, da política, da economia, da saúde, da ciência, da tecnologia e do meio ambiente.",
+  "Debater, problematizar e posicionar-se frente aos discursos e práticas de intolerância, discriminação e violência de cunho religioso, de modo a assegurar os direitos humanos no constante exercício da cidadania e da cultura de paz."
+];
+// Classificação de uma questão na BNCC: [curta, completa].
+window.PORTAL.bncc = function (q) {
+  var D = window.PORTAL, h = q.habilidade || "", ano = (h.match(/^EF0([6-9])ER/) || [])[1], t = ano && (D.er[ano].hab.find(function (x) { return x[0] === h; }) || [])[1], c = D.compER[q.competencia - 1];
+  return [[h, c && "Competência específica " + q.competencia].filter(Boolean).join(" · "), [h && h + (t ? ": " + t : ""), c && "Competência específica " + q.competencia + " de Ensino Religioso: " + c].filter(Boolean).join("\n")];
+};
 window.PORTAL.dificuldades = ["Introdutória", "Intermediária", "Avançada"];
 window.PORTAL.formatos = ["Múltipla escolha", "Resposta aberta", "Análise de texto", "Imagem", "Gráfico", "Charge", "Estudo de caso"];
 window.PORTAL.categorias = ["Imagens e infográficos", "Mapas mentais", "Vídeos e podcasts", "Textos e fontes", "Materiais para impressão"];
