@@ -184,7 +184,7 @@
     if (!figs.length) return;
     var drop = function (f) { f.parentNode && f.parentNode.removeChild(f); };
     var fill = function (f, i) {
-      var t = f.getAttribute("data-wiki"), img = new Image();
+      var img = new Image();
       img.alt = i.t; img.loading = "lazy"; img.decoding = "async"; img.referrerPolicy = "no-referrer"; img.onerror = function () { drop(f); }; img.src = i.s;
       f.replaceChild(img, f.querySelector(".ph"));
       f.querySelector("figcaption").innerHTML = esc(i.t) + ' <a class="lic" href="https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(i.f) + '" target="_blank" rel="noopener">' + esc([i.a, i.l].filter(Boolean).join(", ") || "Wikimedia Commons") + "</a>";
