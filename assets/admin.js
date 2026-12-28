@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const D = window.PORTAL, CFG = window.PORTAL_CFG, App = window.PortalApp, esc = (s) => App.esc(s == null ? "" : s);
-  const sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { storage: window.sessionStorage, detectSessionInUrl: false } });
+  const sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { storage: window.sessionStorage, detectSessionInUrl: false }, global: { fetch: (u, o) => fetch(u, Object.assign({}, o, { signal: AbortSignal.timeout(/\/storage\//.test(u) ? 120000 : 20000) })) } });
   const STATUS = { rascunho: "Rascunho", revisao: "Em revisão", aprovado: "Aprovado", publicado: "Publicado", arquivado: "Arquivado" };
   const PAPEL = { owner: "Administrador", revisor: "Revisor", editor: "Editor" };
   const NOME = { fil: "Filosofia", soc: "Sociologia", er: "Ensino Religioso" };
@@ -13,7 +13,8 @@
   const quando = (d) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
   let me = null, convite = "", sujo = false, ocioso = 0;
 
-  const msg = (t, kind) => { const m = $("adm-msg"); if (m) { m.textContent = t; m.className = "adm-msg " + (kind || ""); } };
+  let some = 0;
+  const msg = (t, kind) => { const m = $("adm-msg"); clearTimeout(some); if (m) { m.textContent = t; m.className = "adm-msg " + (kind || ""); if (kind === "ok") some = setTimeout(() => { m.textContent = ""; }, 8000); } };
   // Mensagens do banco escritas por nós chegam em português (código P0001); as demais viram um texto simples.
   const erro = (e) => msg(e.code === "P0001" ? e.message : e.code === "23505" ? "Esse registro já existe." : e.code === "42501" ? "Você não tem permissão para isso." : "Não foi possível concluir. Verifique a conexão e tente de novo.", "err");
   const podeSair = () => !sujo || window.confirm("Há alterações não salvas. Sair mesmo assim?");
@@ -107,7 +108,7 @@
     box.querySelectorAll("[data-id]").forEach((b) => { b.onclick = () => dashboard(b.dataset.aba, b.dataset.id); });
   }
 
-  // Editor comum a todos os tipos. o = { id, tipo, padrao, campos(d), ler(), pronto?, voltar? }
+  // Editor comum a todos os tipos. o = { id, tipo, padrao, campos(d), ler(situação), pronto?, voltar?, outra? }
   async function editor(box, o) {
     box.innerHTML = '<p class="muted">Carregando…</p>';
     const [a, h] = await Promise.all([sb.from("portal_conteudos").select("*").eq("id", o.id).maybeSingle(), sb.from("portal_historico").select("id,status,autor,criado_em,dados").eq("registro", o.id).order("id", { ascending: false }).limit(30)]);
@@ -117,7 +118,7 @@
     const desenhar = (d) => {
       box.innerHTML = '<p class="muted">Situação: ' + (row ? selo(row.status) + " · " + esc(row.atualizado_por) + " em " + quando(row.atualizado_em) + (row.publicado && row.status !== "publicado" ? " · o site mostra a última versão publicada" : "") : original ? "conteúdo original do site, ainda não editado." : "novo.") + "</p>" +
         '<form class="adm-card" id="adm-form">' + o.campos(d) + '<div class="adm-actions">' + botoes.map((s) => '<button type="button" data-st="' + s + '"' + (s === "publicado" ? "" : ' class="btn-sec"') + ">" + ACOES[s] + "</button>").join("") + (o.tipo === "config" ? "" : '<button type="button" class="btn-sec" id="adm-ver">Pré-visualizar</button>') +
-        (row && o.voltar && me.papel === "owner" ? '<button type="button" class="btn-sec perigo" id="adm-del">Excluir</button>' : "") + (o.voltar ? '<button type="button" class="btn-sec" id="adm-voltar">Voltar à lista</button>' : "") + "</div></form>" +
+        (row && o.voltar && me.papel === "owner" ? '<button type="button" class="btn-sec perigo" id="adm-del">Excluir</button>' : "") + (o.voltar ? '<button type="button" class="btn-sec" id="adm-voltar">Voltar à lista</button>' : "") + (row && o.outra ? '<button type="button" class="btn-sec" id="adm-outra">' + o.novo + "</button>" : "") + "</div></form>" +
         (versoes.length ? '<details class="adm-versoes"><summary>Versões anteriores (' + versoes.length + ')</summary><ul class="adm-list">' + versoes.map((v, i) => "<li>" + quando(v.criado_em) + " · " + esc(v.autor) + " · " + (STATUS[v.status] || "") + ' <button type="button" class="btn-sec" data-v="' + i + '">Trazer para o formulário</button></li>').join("") + "</ul></details>" : "");
       if (o.pronto) o.pronto(d);
       const f = $("adm-form");
@@ -126,6 +127,7 @@
       f.querySelectorAll("[data-st]").forEach((b) => { b.onclick = () => salvar(b.dataset.st, f); });
       if ($("adm-ver")) $("adm-ver").onclick = () => { const x = ler(); if (x) previa(o, x); };
       if ($("adm-voltar")) $("adm-voltar").onclick = () => { if (podeSair()) { sujo = false; o.voltar(); } };
+      if ($("adm-outra")) $("adm-outra").onclick = () => { if (podeSair()) { sujo = false; o.outra(); } };
       if ($("adm-del")) $("adm-del").onclick = async () => {
         if (!window.confirm("Excluir de vez? O texto continua no histórico.")) return;
         const r = await sb.from("portal_conteudos").delete().eq("id", o.id);
@@ -135,20 +137,20 @@
       };
       box.querySelectorAll("[data-v]").forEach((b) => { b.onclick = () => { if (!podeSair()) return; desenhar(versoes[+b.dataset.v].dados); sujo = true; msg("Versão antiga no formulário. Salve ou publique para valer."); $("adm-form").scrollIntoView(); }; });
     };
-    const ler = () => { try { return o.ler(); } catch (e) { msg(e.message, "err"); return null; } };
+    const ler = (st) => { try { return o.ler(st); } catch (e) { msg(e.message, "err"); if (e.campo && $(e.campo)) $(e.campo).focus(); return null; } };
     async function salvar(st, f) {
       if (st === "arquivado" && !window.confirm(original || o.tipo === "topico" || o.tipo === "atividades" ? "Arquivar? O site volta a mostrar o conteúdo original." : "Arquivar? O conteúdo sai do site.")) return;
-      const d = ler(); if (!d) return;
+      const d = ler(st); if (!d) return;
       const bs = f.querySelectorAll("button"); bs.forEach((b) => { b.disabled = true; });
       msg("Salvando…");
       const r = row ? await sb.from("portal_conteudos").update({ dados: d, status: st }).eq("id", o.id).eq("versao", row.versao).select("id") : await sb.from("portal_conteudos").insert({ id: o.id, tipo: o.tipo, dados: d, status: st }).select("id");
-      bs.forEach((b) => { b.disabled = false; });
+      if (r.error || !r.data.length) bs.forEach((b) => { b.disabled = false; });
       if (r.error && r.error.code !== "23505") return erro(r.error);
       if (r.error || !r.data.length) return msg("Outra pessoa salvou este conteúdo enquanto você editava. Copie seu texto e abra o item de novo.", "err");
       sujo = false;
-      if (st === "publicado" || st === "arquivado") await App.refresh();
-      await editor(box, o);
       msg({ publicado: "Publicado! Já aparece no site.", arquivado: "Arquivado.", revisao: "Enviado para revisão.", aprovado: "Aprovado.", rascunho: "Rascunho salvo." }[st], "ok");
+      if (st === "publicado" || st === "arquivado") App.refresh();
+      await editor(box, o);
     }
     sujo = false;
     desenhar(row ? row.dados : o.padrao);
@@ -194,7 +196,7 @@
 
   // Lista + editor, para questões e recursos.
   async function colecao(box, abrir, tipo, novo, montar) {
-    const abre = (id) => { msg(""); editor(box, Object.assign({ id, tipo, voltar: () => colecao(box, null, tipo, novo, montar) }, montar)); };
+    const abre = (id) => { msg(""); editor(box, Object.assign({ id, tipo, novo, voltar: () => colecao(box, null, tipo, novo, montar), outra: () => { abre(tipo + ":" + crypto.randomUUID()); window.scrollTo(0, 0); } }, montar)); };
     if (abrir) return abre(abrir);
     const { data, error } = await sb.from("portal_conteudos").select("id,status,dados").eq("tipo", tipo).order("atualizado_em", { ascending: false }).limit(500);
     if (error) return erro(error);
@@ -203,11 +205,123 @@
     $("adm-filtro").oninput = (e) => box.querySelectorAll("li").forEach((li) => { li.hidden = !li.textContent.toLowerCase().includes(e.target.value.toLowerCase()); });
     box.querySelectorAll("[data-id]").forEach((b) => { b.onclick = () => abre(b.dataset.id); });
   }
+  // ---------- Questões ----------
+  const LETRAS = "ABCDEFGH";
+  const falta = (id, texto) => { const e = Error(texto); e.campo = id; throw e; };
+  const EXEMPLO = {
+    enunciado: "Sócrates caminhava por Atenas fazendo perguntas a quem se dizia sábio. Ao final da conversa, muitos percebiam que sabiam menos do que imaginavam.\n\nEssa prática mostra que, para Sócrates, o conhecimento começa quando a pessoa",
+    alternativas: ["decora as respostas dos mais velhos.", "reconhece a própria ignorância e passa a investigar.", "aceita a opinião da maioria.", "evita conversar com quem pensa diferente.", "confia apenas nos sentidos."],
+    gabarito: "B", explicacao: "A ironia socrática leva a pessoa a perceber que não sabe o que pensava saber. Esse reconhecimento abre caminho para a investigação. As outras alternativas trocam a reflexão por autoridade, costume, isolamento ou aparência.",
+    componente: "Filosofia", formato: "Múltipla escolha", dificuldade: "Introdutória", exame: "Autoral", ano: "", habilidade: "EM13CHS101", fonte: "Elaboração própria", licenca: "Uso educacional, com citação da fonte"
+  };
+  const COLAR = "Qual filósofo é o autor de A República?\nA) Sócrates\nB) Platão\nC) Aristóteles\nD) Epicuro\nGabarito: B\nResolução: A República é um diálogo escrito por Platão.\nFonte: Elaboração própria";
+
+  // Separa uma questão colada (do Word, de um PDF ou de um site) nos campos do formulário.
+  function separar(texto) {
+    const forte = /^\s*\(?([A-Ha-h])\s*[).:–-]\s*(.*)$/, fraca = /^\s*([A-H])(?:\s+(.*))?$/;
+    const achar = (ls, re) => { const m = ls.map((l) => { const x = l.match(re); return x && x[1].toUpperCase(); }); const b = m.findIndex((x, i) => x === "B" && m.slice(0, i).includes("A")); return b < 0 ? -1 : m.lastIndexOf("A", b); };
+    let ls = texto.replace(/\r/g, "").replace(/[\t\u00a0]/g, " ").split("\n"), re = forte, ini = achar(ls, forte);
+    if (ini < 0) { const partes = texto.replace(/\r/g, "").replace(/\s+\(?([A-Ha-h])\)\s+/g, "\n$1) ").split("\n"); if (achar(partes, forte) >= 0) { ls = partes; ini = achar(ls, forte); } }
+    if (ini < 0) { re = fraca; ini = achar(ls, fraca); }
+    if (ini < 0) return null;
+    const q = { alternativas: [], gabarito: "", explicacao: "", fonte: "" };
+    q.enunciado = ls.slice(0, ini).map((l) => l.trim()).join("\n").trim().replace(/\n{3,}/g, "\n\n").replace(/^(quest[ãa]o\s*\d+\s*[.:)–-]?|\d{1,3}\s*[.)–-])\s*/i, "");
+    const ex = q.enunciado.match(/^\(?\s*(ENEM|UFMG|UNICAMP|FUVEST|UNESP|PUC(?:-?[A-Z]{2,4})?)\s*[-–/,]?\s*((?:19|20)\d\d)?\s*\)?\s*[-–.:]?\s*/i);
+    if (ex && (ex[2] || ex[0].includes(")"))) { q.exame = ex[1].toUpperCase(); q.ano = ex[2] || ""; q.enunciado = q.enunciado.slice(ex[0].length); }
+    let onde = "alt", vazio = false;
+    ls.slice(ini).forEach((l) => {
+      const t = l.trim(); let m;
+      if (!t) { vazio = true; return; }
+      if ((m = t.match(/^(?:gabarito|resposta(?: correta| certa)?|alternativa (?:correta|certa))\s*[:–-]?\s*(?:letra\s*|alternativa\s*)?\(?([A-Ha-h])(?![\p{L}])\)?[.\s–-]*(.*)$/iu))) { q.gabarito = m[1].toUpperCase(); if (m[2]) q.explicacao = m[2]; onde = "exp"; }
+      else if ((m = t.match(/^(?:resolução|resolucao|explicação|explicacao|comentário|comentario|justificativa)(?: comentada)?\s*[:–-]\s*(.*)$/i))) { q.explicacao = (q.explicacao + "\n" + m[1]).trim(); onde = "exp"; }
+      else if ((m = t.match(/^fonte\s*:\s*(.*)$/i))) { q.fonte = m[1]; onde = "fonte"; }
+      else if (onde === "alt" && (m = l.match(re)) && m[1].toUpperCase() === LETRAS[q.alternativas.length]) q.alternativas.push((m[2] || "").trim());
+      else if (onde === "alt" && (!vazio || !q.alternativas[q.alternativas.length - 1])) q.alternativas[q.alternativas.length - 1] = (q.alternativas[q.alternativas.length - 1] + " " + t).trim();
+      else if (onde === "fonte") q.fonte = (q.fonte + " " + t).trim();
+      else { q.explicacao = (q.explicacao + "\n" + t).trim(); onde = "exp"; }
+      vazio = false;
+    });
+    q.alternativas = q.alternativas.map((x, i) => { const y = x.replace(/\s*(\*|\((?:correta|certa)\))\s*$/i, ""); if (y !== x && !q.gabarito) q.gabarito = LETRAS[i]; return y; });
+    return q;
+  }
+
+  const linhaAlt = (texto, i, certa) => '<div class="alt"><label class="alt-certa"><input type="radio" name="q-certa"' + (certa ? " checked" : "") + '><span>Certa</span></label><b class="alt-letra"></b><textarea rows="1" placeholder="Texto da alternativa">' + esc(texto) + '</textarea><button type="button" class="btn-sec alt-tirar">×</button></div>';
+  function questaoForm(q) {
+    const alts = (q.alternativas || []).slice(); while (alts.length < (q.alternativas && q.alternativas.length ? 2 : 5)) alts.push("");
+    return '<h2>1. Pergunta</h2>' + area("q-en", "Escreva o texto de apoio e a pergunta", q.enunciado, 6) +
+      lista("q-fmt", "Tipo de questão", D.formatos, q.formato) +
+      '<div id="q-alts"><h2>2. Alternativas</h2><p class="muted">Escreva uma alternativa em cada linha e marque o círculo <b>Certa</b> ao lado da resposta correta. A letra é colocada sozinha.</p><div id="q-linhas" role="group" aria-label="Alternativas">' + alts.map((t, i) => linhaAlt(t, i, q.gabarito === LETRAS[i])).join("") + '</div><button type="button" class="btn-sec" id="q-mais">Adicionar alternativa</button></div>' +
+      "<h2>3. Explicação da resposta</h2>" + area("q-exp", "Por que essa é a resposta certa? (o estudante vê junto com o gabarito)", q.explicacao, 4) +
+      '<h2>4. Classificação</h2><div class="adm-grid">' + lista("q-comp", "Componente", D.componentes, q.componente) + lista("q-dif", "Dificuldade", D.dificuldades, q.dificuldade) + campo("q-ex", "Prova de origem", q.exame, 'placeholder="ENEM, UFMG, Autoral…"') + campo("q-ano", "Ano da prova (opcional)", q.ano, 'type="number" min="1990" max="2100"') + campo("q-hab", "Habilidade BNCC (opcional)", q.habilidade, 'placeholder="EM13CHS101"') + "</div>" +
+      '<h2>5. Fonte e direitos</h2><p><button type="button" class="btn-sec" id="q-minha">Eu criei esta questão</button> <span class="muted">preenche os dois campos abaixo</span></p><div class="adm-grid">' + campo("q-fon", "Fonte (link ou referência)", q.fonte) + campo("q-lic", "Licença ou direitos", q.licenca, 'placeholder="Uso autorizado, CC BY…"') + "</div>";
+  }
+  function questaoAjuda(aberta) {
+    return '<details class="ajuda"' + (aberta ? " open" : "") + '><summary>Ver um exemplo de questão pronta</summary><div class="ajuda-corpo"><p class="pre"><b>Pergunta:</b> ' + esc(EXEMPLO.enunciado) + '</p><ul class="ex-alts">' + EXEMPLO.alternativas.map((t, i) => "<li" + (LETRAS[i] === EXEMPLO.gabarito ? ' class="certa"' : "") + "><b>" + LETRAS[i] + ")</b> " + esc(t) + (LETRAS[i] === EXEMPLO.gabarito ? " <strong>← marcada como Certa</strong>" : "") + "</li>").join("") + "</ul><p><b>Explicação:</b> " + esc(EXEMPLO.explicacao) + "</p><p><b>Fonte:</b> " + esc(EXEMPLO.fonte) + '</p><button type="button" class="btn-sec" id="q-exemplo">Preencher o formulário com este exemplo</button></div></details>' +
+      '<details class="ajuda"><summary>Colar a questão inteira de uma vez</summary><div class="ajuda-corpo"><label for="q-colar">Copie do Word, de um PDF ou de um site e cole aqui. O portal separa a pergunta, as alternativas e o gabarito.</label><textarea id="q-colar" rows="9" placeholder="' + esc(COLAR) + '"></textarea><button type="button" class="btn-sec" id="q-separar">Separar nos campos</button></div></details>';
+  }
+  function questaoLigar() {
+    const box = $("q-linhas"), linhas = () => [...box.children];
+    const arrumar = () => {
+      linhas().forEach((l, i) => { const L = LETRAS[i]; l.querySelector(".alt-letra").textContent = L; const t = l.querySelector("textarea"); t.id = "q-alt" + i; t.setAttribute("aria-label", "Alternativa " + L); l.querySelector("[type=radio]").setAttribute("aria-label", "A alternativa " + L + " é a certa"); const x = l.querySelector(".alt-tirar"); x.setAttribute("aria-label", "Remover alternativa " + L); x.disabled = linhas().length <= 2; });
+      $("q-mais").hidden = linhas().length >= LETRAS.length;
+    };
+    const nova = (t) => box.insertAdjacentHTML("beforeend", linhaAlt(t || ""));
+    const tipo = () => { $("q-alts").hidden = $("q-fmt").value === "Resposta aberta"; };
+    $("q-fmt").onchange = tipo; tipo(); arrumar();
+    $("q-mais").onclick = () => { nova(); arrumar(); sujo = true; box.lastElementChild.querySelector("textarea").focus(); };
+    box.onclick = (e) => { if (e.target.matches(".alt-tirar")) { e.target.closest(".alt").remove(); arrumar(); sujo = true; } };
+    // Enter passa para a próxima alternativa; colar várias linhas distribui uma em cada campo.
+    box.onkeydown = (e) => { if (e.key !== "Enter" || !e.target.matches("textarea")) return; e.preventDefault(); const n = e.target.closest(".alt").nextElementSibling; if (n) n.querySelector("textarea").focus(); else if (!$("q-mais").hidden) $("q-mais").click(); };
+    box.onpaste = (e) => {
+      const ls = lines(e.clipboardData.getData("text")); if (ls.length < 2 || !e.target.matches("textarea")) return;
+      e.preventDefault();
+      const i = linhas().indexOf(e.target.closest(".alt"));
+      ls.slice(0, LETRAS.length - i).forEach((t, k) => { while (linhas().length <= i + k) nova(); linhas()[i + k].querySelector("textarea").value = t.replace(/^\(?[A-Ha-h]\s*[).:–-]\s*/, ""); });
+      arrumar(); sujo = true;
+      if (ls.length > LETRAS.length - i) msg("Só cabem 8 alternativas; o restante não foi colado.", "err");
+    };
+    $("q-minha").onclick = () => { $("q-fon").value = EXEMPLO.fonte; $("q-lic").value = EXEMPLO.licenca; if (!$("q-ex").value) $("q-ex").value = "Autoral"; sujo = true; };
+  }
+  function questaoPreencher(q) {
+    const cheio = val("q-en") || [...document.querySelectorAll("#q-linhas textarea")].some((t) => t.value.trim());
+    if (cheio && !window.confirm("Substituir o que já está no formulário?")) return false;
+    $("q-campos").innerHTML = questaoForm(q); questaoLigar(); sujo = true;
+    document.querySelectorAll(".ajuda").forEach((d) => { d.open = false; });
+    $("q-campos").scrollIntoView(); return true;
+  }
+  function questaoLer(st) {
+    const q = { enunciado: val("q-en"), alternativas: [], gabarito: "", componente: val("q-comp"), formato: val("q-fmt"), dificuldade: val("q-dif"), exame: val("q-ex"), ano: val("q-ano"), habilidade: val("q-hab").toUpperCase(), explicacao: val("q-exp"), fonte: val("q-fon"), licenca: val("q-lic") };
+    if (q.enunciado.length < 10) falta("q-en", "Escreva a pergunta (pelo menos 10 caracteres).");
+    if (q.formato !== "Resposta aberta") document.querySelectorAll("#q-linhas .alt").forEach((l, i) => {
+      const t = l.querySelector("textarea").value.replace(/\s+/g, " ").trim(), certa = l.querySelector("[type=radio]").checked;
+      if (!t) { if (certa) falta("q-alt" + i, "A alternativa " + LETRAS[i] + " está marcada como certa, mas está vazia."); return; }
+      if (q.alternativas.includes(t)) falta("q-alt" + i, "Há duas alternativas iguais.");
+      q.alternativas.push(t); if (certa) q.gabarito = LETRAS[q.alternativas.length - 1];
+    });
+    if (q.habilidade && !/^(EM13CHS[1-6]0[1-6]|EF0[6-9]ER0[1-8])$/.test(q.habilidade)) falta("q-hab", "Código BNCC inválido. Exemplos: EM13CHS101 ou EF06ER01.");
+    if (st === "revisao" || st === "aprovado" || st === "publicado") {
+      if (q.formato === "Múltipla escolha" && q.alternativas.length < 2) falta("q-alt" + q.alternativas.length, "Escreva pelo menos duas alternativas.");
+      if (q.alternativas.length && !q.gabarito) falta("q-alt0", "Marque o círculo Certa ao lado da resposta correta.");
+      if (!q.alternativas.length && !q.explicacao) falta("q-exp", "Questão aberta precisa da explicação da resposta.");
+      if (!q.fonte) falta("q-fon", "Informe a fonte. Se a questão é sua, clique em “Eu criei esta questão”.");
+      if (!q.licenca) falta("q-lic", "Informe a licença ou os direitos. Se a questão é sua, clique em “Eu criei esta questão”.");
+    }
+    return q;
+  }
   function questoes(box, abrir) {
     return colecao(box, abrir, "questao", "Nova questão", {
       padrao: {},
-      campos: (q) => area("q-en", "Enunciado", q.enunciado, 6) + area("q-al", "Alternativas (uma por linha, sem a letra; deixe vazio se for aberta)", (q.alternativas || []).join("\n"), 5) + '<div class="adm-grid">' + campo("q-gab", "Gabarito (letra)", q.gabarito, 'maxlength="1"') + lista("q-comp", "Componente", D.componentes, q.componente) + lista("q-fmt", "Formato", D.formatos, q.formato) + lista("q-dif", "Dificuldade", D.dificuldades, q.dificuldade) + campo("q-ex", "Exame", q.exame, 'placeholder="ENEM, UFMG, Autoral…"') + campo("q-ano", "Ano", q.ano, 'type="number" min="1990" max="2100"') + campo("q-hab", "Habilidade BNCC", q.habilidade) + "</div>" + area("q-exp", "Resolução comentada", q.explicacao, 4) + '<div class="adm-grid">' + campo("q-fon", "Fonte (link ou referência)", q.fonte) + campo("q-lic", "Licença ou direitos", q.licenca, 'placeholder="Autoral, uso autorizado…"') + "</div>",
-      ler: () => { const q = { enunciado: val("q-en"), alternativas: lines(val("q-al")), gabarito: val("q-gab").toUpperCase(), componente: val("q-comp"), formato: val("q-fmt"), dificuldade: val("q-dif"), exame: val("q-ex"), ano: val("q-ano"), habilidade: val("q-hab").toUpperCase(), explicacao: val("q-exp"), fonte: val("q-fon"), licenca: val("q-lic") }; if (q.enunciado.length < 10) throw Error("Escreva o enunciado (pelo menos 10 caracteres)."); if (q.habilidade && !/^(EM13CHS[1-6]0[1-6]|EF0[6-9]ER0[1-8])$/.test(q.habilidade)) throw Error("Código BNCC inválido. Exemplos: EM13CHS101 ou EF06ER01."); return q; }
+      campos: (q) => questaoAjuda(!q.enunciado) + '<div id="q-campos">' + questaoForm(q) + "</div>",
+      pronto: () => {
+        questaoLigar();
+        $("q-exemplo").onclick = () => { if (questaoPreencher(EXEMPLO)) msg("Exemplo no formulário. Troque os textos pelos seus."); };
+        $("q-separar").onclick = () => {
+          const q = separar($("q-colar").value);
+          if (!q) return msg("Não encontrei as alternativas. Cada uma precisa começar em uma linha, com a letra: A) … B) …", "err");
+          if (questaoPreencher(q)) msg("Encontrei " + q.alternativas.length + " alternativas. " + (LETRAS.slice(0, q.alternativas.length).includes(q.gabarito || "?") ? "Resposta marcada: " + q.gabarito + ". Confira tudo antes de salvar." : "Agora marque a certa e confira o texto."));
+        };
+      },
+      ler: questaoLer
     });
   }
   const TIPOS = ["pdf", "png", "jpg", "jpeg", "webp", "mp3", "docx", "pptx"];
