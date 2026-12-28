@@ -180,6 +180,55 @@ window.PortalProvas = function (H) {
     document.body.appendChild(g); g.showModal();
   }
 
+  // ---------- Banco de questões ----------
+  let B = [], MS = [], banco = null;
+  const MARCAS = {}; // marcações por matriz: salvar a matriz redesenha a tela e não pode desmarcar
+  async function carregarBanco() {
+    if (banco) return banco;
+    const r = await sb.from("portal_conteudos").select("id,dados").eq("tipo", "questao").in("status", ["rascunho", "revisao", "aprovado", "publicado"]).order("id").limit(1000); if (r.error) throw r.error;
+    return (banco = r.data.map((x) => { const q = clone(x.dados); delete q.obs; return { id: x.id, rot: H.rotulo(x.id, q), sub: "", busca: (H.TOPICOS.find((t) => t[0] === q.capitulo) || [])[1] || "", corpo: q.enunciado, bloco: { t: "questao", id: x.id, q, pontos: "", linhas: "8" } }; }));
+  }
+  const acha = (x, ps) => { const s = x.norm || (x.norm = App.norm([x.rot, x.sub, x.busca, x.corpo].join(" "))); return ps.every((w) => s.includes(w)); };
+  const verQuestao = (q) => '<p class="pre">' + esc(q.enunciado) + "</p>" + (q.imagem ? '<img class="q-img" loading="lazy" src="' + esc(D.arquivos + encodeURIComponent(q.imagem)) + '" alt="' + esc(q.imagemAlt) + '">' : "") + (q.alternativas || []).map((a, j) => "<p><b>" + "ABCDEFGH"[j] + ")</b> " + esc(a) + "</p>").join("") + "<p><b>Gabarito:</b> " + esc(q.gabarito || "resposta aberta") + "</p>";
+  // Aparece na aba Matrizes: marcar questões e abrir a prova já com a matriz escolhida. fixa = matriz aberta no formulário.
+  async function bancoNaMatriz(box, fixa) {
+    const sec = document.createElement("section"); sec.className = "adm-card banco"; sec.setAttribute("aria-labelledby", "k-tit");
+    sec.innerHTML = '<h2 id="k-tit">Banco de questões</h2><p class="muted">Carregando…</p>'; box.appendChild(sec);
+    let xs, ms = [];
+    try { banco = null; [xs, ms] = await Promise.all([carregarBanco(), fixa ? [] : listar()]); } catch (e) { sec.lastChild.textContent = "Não foi possível carregar as questões. Recarregue a página."; return; }
+    if (!sec.isConnected) return;
+    const valores = (k) => [...new Set(xs.map((x) => String(x.bloco.q[k] || "")).filter(Boolean))].sort((a, b) => k === "ano" ? b - a : a.localeCompare(b));
+    const filtro = (k, rot, todos) => "<label>" + rot + '<select data-f="' + k + '"><option value="">' + todos + "</option>" + valores(k).map((v) => "<option>" + esc(v) + "</option>").join("") + "</select></label>";
+    sec.innerHTML = '<h2 id="k-tit">Banco de questões</h2><p class="muted">Marque as questões e clique em <b>Montar prova</b>. A prova abre com ' + (fixa ? "o cabeçalho desta matriz" : "a matriz que você escolher") + ", pronta para ajustar e baixar em PDF.</p>" +
+      '<div class="adm-grid">' + (fixa ? "" : '<label>Matriz da prova<select id="k-mat">' + ms.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.dados.nome) + "</option>").join("") + '<option value="">Normas ABNT, sem cabeçalho de escola</option></select></label>') + filtro("componente", "Disciplina", "Todas") + filtro("exame", "Vestibular", "Todos") + filtro("ano", "Ano", "Todos") + '<label>Procurar<input id="k-busca" type="search" placeholder="Tema, autor ou série"></label></div>' +
+      '<p class="muted" id="k-achei" role="status"></p><ul class="adm-list" id="k-lista"></ul><button type="button" class="btn-sec" id="k-mais">Mostrar mais</button><div class="adm-bar"><span id="k-n" role="status"></span><span><button type="button" class="btn-sec" id="k-limpar">Desmarcar todas</button> <button type="button" id="k-ir">Montar prova</button></span></div>';
+    const marcadas = MARCAS[fixa || ""] || (MARCAS[fixa || ""] = new Map()); let ate = 15, achei = [];
+    const contar = () => { const n = marcadas.size; $("k-n").textContent = n ? n + (n === 1 ? " questão marcada" : " questões marcadas") : "Nenhuma questão marcada"; $("k-ir").disabled = $("k-limpar").disabled = !n; };
+    const pintar = () => {
+      $("k-achei").textContent = achei.length ? achei.length + (achei.length === 1 ? " questão encontrada" : " questões encontradas") + (achei.length > ate ? ", mostrando " + ate + "." : ".") : "Nada encontrado com esses filtros.";
+      $("k-lista").innerHTML = achei.slice(0, ate).map((x) => { const q = x.bloco.q; return '<li><input type="checkbox" value="' + esc(x.id) + '"' + (marcadas.has(x.id) ? " checked" : "") + ' aria-label="Marcar: ' + esc(curto(x.rot, 90)) + '"><details><summary><b>' + esc([q.exame, q.ano, q.componente, q.tema].filter(Boolean).join(" · ")) + "</b><br>" + esc(curto(q.enunciado, 110)) + "</summary>" + verQuestao(q) + "</details></li>"; }).join("");
+      $("k-mais").hidden = achei.length <= ate;
+    };
+    const procurar = () => {
+      const ps = App.norm(val("k-busca")).split(/\s+/).filter(Boolean), fs = [...sec.querySelectorAll("[data-f]")].filter((f) => f.value);
+      achei = xs.filter((x) => fs.every((f) => String(x.bloco.q[f.dataset.f]) === f.value) && acha(x, ps)); ate = 15; pintar();
+    };
+    let t; $("k-busca").oninput = () => { clearTimeout(t); t = setTimeout(() => { if (sec.isConnected) procurar(); }, 200); };
+    sec.querySelectorAll("[data-f]").forEach((f) => { f.onchange = procurar; });
+    $("k-lista").onchange = (e) => { const x = xs.find((y) => y.id === e.target.value); if (!x) return; if (e.target.checked) marcadas.set(x.id, x); else marcadas.delete(x.id); msg(""); contar(); };
+    $("k-mais").onclick = () => { const i = ate; ate += 15; pintar(); $("k-lista").children[i].querySelector("input").focus(); };
+    $("k-limpar").onclick = () => { marcadas.clear(); contar(); pintar(); };
+    $("k-ir").onclick = async () => {
+      if (fixa) { let l; try { l = await listar(); } catch (e) { return H.erro(e); } if (!l.some((x) => x.id === fixa)) { msg("Salve a matriz primeiro. Depois monte a prova: as questões continuam marcadas.", "err"); return; } }
+      if (!H.podeSair()) return;
+      const bs = [...marcadas.values()].map((x) => clone(x.bloco)), conta = {}; bs.forEach((b) => { conta[b.q.componente] = (conta[b.q.componente] || 0) + 1; });
+      marcadas.clear();
+      H.ir("provas", { base: { titulo: "", tipo: "Prova", matriz: fixa || val("k-mat"), componente: Object.keys(conta).sort((a, b) => conta[b] - conta[a])[0], blocos: bs }, aviso: "Questões na prova. Dê um título, ajuste os valores e salve." });
+      window.scrollTo(0, 0);
+    };
+    contar(); procurar();
+  }
+
   // ---------- Matrizes ----------
   async function listar() { const r = await sb.from("portal_conteudos").select("id,dados").eq("tipo", "matriz").order("id").limit(200); if (r.error) throw r.error; return r.data.sort((a, b) => a.dados.nome.localeCompare(b.dados.nome)); }
   const medida = (id, rot, v, a, b, passo) => campo(id, rot, String(v).replace(",", "."), 'type="number" min="' + a + '" max="' + b + '" step="' + passo + '" inputmode="decimal"');
@@ -232,13 +281,13 @@ window.PortalProvas = function (H) {
   }
   const AMOSTRA = () => ({ titulo: "Avaliação de demonstração", componente: "Filosofia", turma: "1ª série", instrucoes: "Leia cada questão com atenção.\nResponda à caneta azul ou preta.", blocos: [{ t: "questao", q: EXEMPLO, pontos: "1" }, { t: "aberta", texto: "Explique, com suas palavras, a diferença entre opinião e conhecimento. Dê um exemplo.", linhas: "6", pontos: "2" }, { t: "questao", q: EXEMPLO, pontos: "1" }] });
   const matrizes = (box, abrir) => colecao(box, abrir, "matriz", "Nova matriz", {
-    privado: true, padrao: clone(BASE), campos: matrizForm, pronto: matrizLigar, ler: matrizLer,
+    privado: true, padrao: clone(BASE), campos: matrizForm, ler: matrizLer, lista: (b) => bancoNaMatriz(b),
+    pronto() { matrizLigar(); const b = $("adm-body"); if (!b.querySelector(".banco")) bancoNaMatriz(b, this.id); },
     pdfs: [["Baixar PDF de teste", seguro((m) => provaPDF(AMOSTRA(), m))]]
   });
 
   // ---------- Provas e atividades ----------
   const TIPOS = ["Prova", "Atividade avaliativa", "Lista de exercícios", "Recuperação", "Simulado", "Trabalho"];
-  let B = [], MS = [], banco = null;
   async function provas(box, abrir) {
     box.innerHTML = '<p class="muted">Carregando…</p>'; banco = null;
     try { MS = await listar(); } catch (e) { return H.erro(e); }
@@ -266,7 +315,7 @@ window.PortalProvas = function (H) {
     const mini = (k, rot, extra) => "<label>" + rot + '<input data-k="' + k + '" value="' + esc(b[k]) + '" ' + (extra || "") + "></label>", q = b.q || {}, nome = b.t === "texto" ? "Texto de apoio" : "Questão " + n;
     const pontos = mini("pontos", "Valor", 'inputmode="decimal" maxlength="6"'), linhasC = mini("linhas", "Linhas para resposta", 'type="number" min="0" max="60"');
     return '<fieldset class="bloco" data-i="' + i + '"><legend>' + nome + "</legend>" + (b.t === "questao" ?
-      '<p class="muted">' + esc([q.exame, q.ano, q.tema].filter(Boolean).join(" · ")) + "</p><details><summary>" + esc(curto(q.enunciado, 150)) + '</summary><p class="pre">' + esc(q.enunciado) + "</p>" + (q.imagem ? '<img class="q-img" loading="lazy" src="' + esc(D.arquivos + encodeURIComponent(q.imagem)) + '" alt="' + esc(q.imagemAlt) + '">' : "") + (q.alternativas || []).map((a, j) => "<p><b>" + "ABCDEFGH"[j] + ")</b> " + esc(a) + "</p>").join("") + "<p><b>Gabarito:</b> " + esc(q.gabarito || "resposta aberta") + '</p></details><div class="adm-grid">' + pontos + ((q.alternativas || []).length ? "" : linhasC) + "</div>" :
+      '<p class="muted">' + esc([q.exame, q.ano, q.tema].filter(Boolean).join(" · ")) + "</p><details><summary>" + esc(curto(q.enunciado, 150)) + "</summary>" + verQuestao(q) + '</details><div class="adm-grid">' + pontos + ((q.alternativas || []).length ? "" : linhasC) + "</div>" :
       mini("titulo", "Título (opcional)", 'maxlength="140"') + '<label for="b-' + i + '">' + (b.t === "texto" ? "Texto" : "Pergunta") + '</label><textarea id="b-' + i + '" data-k="texto" rows="4">' + esc(b.texto) + "</textarea>" + (b.t === "texto" ? "" : '<div class="adm-grid">' + pontos + linhasC + "</div>" + '<label>Resposta esperada (sai só no gabarito)<textarea data-k="resposta" rows="2">' + esc(b.resposta) + "</textarea></label>")) +
       '<div class="adm-actions"><button type="button" class="btn-sec" data-ac="-1" aria-label="Subir ' + nome + '"' + (i ? "" : " disabled") + '>↑ Subir</button><button type="button" class="btn-sec" data-ac="1" aria-label="Descer ' + nome + '"' + (i < B.length - 1 ? "" : " disabled") + '>↓ Descer</button><button type="button" class="btn-sec perigo" data-ac="0" aria-label="Remover ' + nome + '">Remover</button></div></fieldset>';
   }
@@ -291,18 +340,14 @@ window.PortalProvas = function (H) {
     const fontes = async (de) => {
       if (de === "a") return H.ATIVIDADES.flatMap(([id, rot]) => D.atividades[id.slice(4)].map((a) => ({ rot: a[0], sub: rot + " · " + a[1], corpo: a[2], bloco: { t: "aberta", titulo: a[0], texto: a[2], linhas: "8", pontos: "", resposta: "" } })));
       if (de === "c") return H.TOPICOS.map(([id, rot]) => { const q = id.split(":"), x = D.top[q[1]][+q[2]]; return { rot, sub: "", corpo: curto(x.t[0], 300), bloco: { t: "texto", titulo: rot.replace(/^.*?\d+\. /, ""), texto: x.t.filter((s) => !/^(Habilidades? BNCC|Na BNCC)/.test(s)).join("\n\n") } }; });
-      if (!banco) {
-        const r = await sb.from("portal_conteudos").select("id,dados").eq("tipo", "questao").in("status", ["rascunho", "revisao", "aprovado", "publicado"]).order("id").limit(1000); if (r.error) throw r.error;
-        banco = r.data.map((x) => { const q = clone(x.dados); delete q.obs; return { id: x.id, rot: H.rotulo(x.id, q), sub: "", busca: (H.TOPICOS.find((t) => t[0] === q.capitulo) || [])[1] || "", corpo: q.enunciado, bloco: { t: "questao", id: x.id, q, pontos: "", linhas: "8" } }; });
-      }
-      return banco;
+      return carregarBanco();
     };
     let vez = 0;
     const procurar = async () => {
       const eu = ++vez, ps = App.norm(val("v-busca")).split(/\s+/).filter(Boolean); let xs;
       try { xs = await fontes($("v-de").value); } catch (e) { return H.erro(e); }
       if (eu !== vez || !$("v-lista")) return;
-      const achei = xs.filter((x) => { const s = x.norm || (x.norm = App.norm([x.rot, x.sub, x.busca, x.corpo].join(" "))); return ps.every((w) => s.includes(w)); });
+      const achei = xs.filter((x) => acha(x, ps));
       $("v-achei").textContent = achei.length ? achei.length + (achei.length === 1 ? " encontrado" : " encontrados") + (achei.length > 15 ? ". Mostrando os 15 primeiros; escreva mais palavras para afinar." : ".") : "Nada encontrado com essas palavras.";
       $("v-lista").innerHTML = achei.slice(0, 15).map((x, i) => { const ja = x.id && B.some((b) => b.id === x.id); return "<li><details><summary>" + esc(x.rot) + '</summary><p class="muted">' + esc(x.sub) + '</p><p class="pre">' + esc(x.corpo) + '</p></details><button type="button" class="btn-sec" data-por="' + i + '"' + (ja ? " disabled>Já está na prova" : ' aria-label="Adicionar ' + esc(curto(x.rot, 60)) + '">Adicionar') + "</button></li>"; }).join("");
       $("v-lista").querySelectorAll("[data-por]").forEach((b) => { b.onclick = () => { por(clone(achei[+b.dataset.por].bloco)); b.disabled = true; b.textContent = "Adicionado"; msg("Adicionado à prova.", "ok"); }; });

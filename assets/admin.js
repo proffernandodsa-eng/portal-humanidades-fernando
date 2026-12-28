@@ -199,7 +199,8 @@
 
   // Lista + editor, para questões e recursos.
   async function colecao(box, abrir, tipo, novo, montar) {
-    const abre = (id, base) => { msg(base ? "Cópia no formulário. Mude o que precisar e salve." : ""); editor(box, Object.assign({ id, tipo, novo, copia: montar.privado && ((d) => { const c = JSON.parse(JSON.stringify(d)), k = tipo === "prova" ? "titulo" : "nome"; c[k] = (c[k] + " (cópia)").slice(0, 140); abre(tipo + ":" + crypto.randomUUID(), c); window.scrollTo(0, 0); }), voltar: () => colecao(box, null, tipo, novo, montar), outra: () => { abre(tipo + ":" + crypto.randomUUID()); window.scrollTo(0, 0); } }, montar, base ? { padrao: base } : {})); };
+    const abre = (id, base, aviso) => { msg(base ? aviso || "Cópia no formulário. Mude o que precisar e salve." : ""); return editor(box, Object.assign({ id, tipo, novo, copia: montar.privado && ((d) => { const c = JSON.parse(JSON.stringify(d)), k = tipo === "prova" ? "titulo" : "nome"; c[k] = (c[k] + " (cópia)").slice(0, 140); abre(tipo + ":" + crypto.randomUUID(), c); window.scrollTo(0, 0); }), voltar: () => colecao(box, null, tipo, novo, montar), outra: () => { abre(tipo + ":" + crypto.randomUUID()); window.scrollTo(0, 0); } }, montar, base ? { padrao: base } : {})); };
+    if (abrir && abrir.base) { await abre(tipo + ":" + crypto.randomUUID(), abrir.base, abrir.aviso); sujo = true; return; }
     if (abrir) return abre(abrir);
     const { data, error } = await sb.from("portal_conteudos").select("id,status,versao,dados").eq("tipo", tipo).order("atualizado_em", { ascending: false }).order("id").limit(1000);
     if (error) return erro(error);
@@ -211,6 +212,7 @@
       (data.some(podeIr) ? '<div class="adm-bar adm-lote"><label><input type="checkbox" id="adm-todas"> Marcar todas as que aparecem na lista</label><button type="button" id="adm-publicar" disabled>Publicar marcadas</button></div>' : "") +
       '<ul class="adm-list">' + data.map((x, i) => '<li data-i="' + i + '">' + (podeIr(x) ? '<label class="adm-marca"><input type="checkbox"><span>' + selo(x.status) + " " + esc(rotulo(x.id, x.dados)) + "</span></label>" : marca(x) + esc(rotulo(x.id, x.dados))) + ' <button type="button" class="btn-sec" data-id="' + esc(x.id) + '">Editar</button></li>').join("") + "</ul>" + (data.length ? "" : '<p class="muted">Nada cadastrado ainda.</p>');
     $("adm-novo").onclick = () => abre(tipo + ":" + crypto.randomUUID());
+    if (montar.lista) montar.lista(box);
     const itens = [...box.querySelectorAll("li")], busca = data.map((x) => App.norm((montar.privado ? "" : STATUS[x.status]) + " " + rotulo(x.id, x.dados) + " " + cap(x)));
     const caixa = (li) => li.querySelector("input"), marcadas = () => itens.filter((li) => caixa(li) && caixa(li).checked);
     const contar = () => {
@@ -461,6 +463,6 @@
       $("adm-s").reset(); msg("Senha trocada.", "ok");
     };
   }
-  const Provas = window.PortalProvas({ $, esc, msg, erro, area, campo, lista, val, lines, falta, sb, colecao, rotulo, TOPICOS, ATIVIDADES, EXEMPLO, mudou: () => { sujo = true; } });
+  const Provas = window.PortalProvas({ $, esc, msg, erro, area, campo, lista, val, lines, falta, sb, colecao, rotulo, TOPICOS, ATIVIDADES, EXEMPLO, podeSair, ir: dashboard, mudou: () => { sujo = true; } });
   window.PortalAdmin = { mount };
 })();
