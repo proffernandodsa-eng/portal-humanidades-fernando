@@ -20,3 +20,5 @@ Site estático (HTML, CSS e JavaScript puro, sem build). Reconstruído a partir 
 - O filtro "Formato" do banco de questões ainda não filtra: falta o campo no cadastro.
 - Preencher o planejamento 2027, as questões e a biblioteca.
 - Revisão pedagógica dos textos e das imagens.
+- Imagens: 4 capítulos sem nenhuma imagem livre (Sociologia 3ª série cap. 8; Ensino Religioso 8º ano cap. 7 e 9º ano caps. 1 e 2). Trocar também as de "Desinformação" (mostra uma batalha napoleônica) e "Ubuntu (filosofia)" (vem de um vídeo).
+- Publicação: https://portal-humanidades-fernando.vercel.app (envio direto; falta ligar a Vercel ao GitHub para publicar a cada push).
