@@ -198,11 +198,53 @@
   async function colecao(box, abrir, tipo, novo, montar) {
     const abre = (id) => { msg(""); editor(box, Object.assign({ id, tipo, novo, voltar: () => colecao(box, null, tipo, novo, montar), outra: () => { abre(tipo + ":" + crypto.randomUUID()); window.scrollTo(0, 0); } }, montar)); };
     if (abrir) return abre(abrir);
-    const { data, error } = await sb.from("portal_conteudos").select("id,status,dados").eq("tipo", tipo).order("atualizado_em", { ascending: false }).order("id").limit(1000);
+    const { data, error } = await sb.from("portal_conteudos").select("id,status,versao,dados").eq("tipo", tipo).order("atualizado_em", { ascending: false }).order("id").limit(1000);
     if (error) return erro(error);
-    box.innerHTML = '<p><button type="button" id="adm-novo">' + novo + '</button></p><label for="adm-filtro">Procurar</label><input id="adm-filtro" type="search"><ul class="adm-list">' + data.map((x) => "<li>" + selo(x.status) + " " + esc(rotulo(x.id, x.dados)) + ' <button type="button" class="btn-sec" data-id="' + esc(x.id) + '">Editar</button></li>').join("") + "</ul>" + (data.length ? "" : '<p class="muted">Nada cadastrado ainda.</p>');
+    // Publicar várias: só questões, só para quem pode publicar; publicadas e arquivadas ficam de fora.
+    const lote = tipo === "questao" && me.papel !== "editor", podeIr = (x) => lote && !["publicado", "arquivado"].includes(x.status);
+    const cap = (x) => (TOPICOS.find((t) => t[0] === x.dados.capitulo) || [])[1] || "";
+    box.innerHTML = '<p><button type="button" id="adm-novo">' + novo + '</button></p><label for="adm-filtro">Procurar' + (tipo === "questao" ? " (prova, ano, tema, série ou capítulo)" : "") + '</label><input id="adm-filtro" type="search"' + (tipo === "questao" ? ' placeholder="Exemplo: fuvest 2025"' : "") + ">" +
+      (data.some(podeIr) ? '<div class="adm-bar adm-lote"><label><input type="checkbox" id="adm-todas"> Marcar todas as que aparecem na lista</label><button type="button" id="adm-publicar" disabled>Publicar marcadas</button></div>' : "") +
+      '<ul class="adm-list">' + data.map((x, i) => '<li data-i="' + i + '">' + (podeIr(x) ? '<label class="adm-marca"><input type="checkbox"><span>' + selo(x.status) + " " + esc(rotulo(x.id, x.dados)) + "</span></label>" : selo(x.status) + " " + esc(rotulo(x.id, x.dados))) + ' <button type="button" class="btn-sec" data-id="' + esc(x.id) + '">Editar</button></li>').join("") + "</ul>" + (data.length ? "" : '<p class="muted">Nada cadastrado ainda.</p>');
     $("adm-novo").onclick = () => abre(tipo + ":" + crypto.randomUUID());
-    $("adm-filtro").oninput = (e) => box.querySelectorAll("li").forEach((li) => { li.hidden = !li.textContent.toLowerCase().includes(e.target.value.toLowerCase()); });
+    const itens = [...box.querySelectorAll("li")], busca = data.map((x) => App.norm(STATUS[x.status] + " " + rotulo(x.id, x.dados) + " " + cap(x)));
+    const caixa = (li) => li.querySelector("input"), marcadas = () => itens.filter((li) => caixa(li) && caixa(li).checked);
+    const contar = () => {
+      if (!$("adm-publicar")) return;
+      const n = marcadas().length, vis = itens.filter((li) => caixa(li) && !li.hidden);
+      $("adm-publicar").disabled = !n; $("adm-publicar").textContent = n ? "Publicar " + n + (n === 1 ? " marcada" : " marcadas") : "Publicar marcadas";
+      $("adm-todas").checked = vis.length > 0 && n === vis.length; $("adm-todas").indeterminate = n > 0 && n < vis.length;
+    };
+    // O que sai da lista é desmarcado: só se publica o que a pessoa está vendo.
+    $("adm-filtro").oninput = (e) => { const ps = App.norm(e.target.value).split(/\s+/).filter(Boolean); itens.forEach((li, i) => { li.hidden = !ps.every((p) => busca[i].includes(p)); if (li.hidden && caixa(li)) caixa(li).checked = false; }); contar(); };
+    if ($("adm-publicar")) {
+      itens.forEach((li) => { if (caixa(li)) caixa(li).onchange = contar; });
+      $("adm-todas").onchange = (e) => { itens.forEach((li) => { if (caixa(li) && !li.hidden) caixa(li).checked = e.target.checked; }); contar(); };
+      $("adm-publicar").onclick = async () => {
+        const fila = marcadas().map((li) => data[li.dataset.i]), total = fila.length, falhas = [];
+        if (!window.confirm("Publicar " + total + (total === 1 ? " questão" : " questões") + "? Os estudantes passam a ver na hora.")) return;
+        box.querySelectorAll("button,input").forEach((b) => { b.disabled = true; });
+        sujo = true; let feitas = 0;
+        const andar = async () => {
+          for (let x; box.contains(itens[0]) && (x = fila.shift());) {
+            let motivo = x.dados.imagem && !x.dados.imagemAlt ? "falta a descrição da imagem." : (x.dados.alternativas || []).length === 1 ? "só tem uma alternativa; complete a questão." : "";
+            if (!motivo) {
+              const r = await sb.from("portal_conteudos").update({ status: "publicado" }).eq("id", x.id).eq("versao", x.versao).select("id");
+              motivo = r.error ? (r.error.code === "P0001" ? r.error.message : "não foi possível publicar. Verifique a conexão.") : r.data.length ? "" : "outra pessoa mudou esta questão. Abra e confira.";
+            }
+            if (motivo) falhas.push([x, motivo]); else feitas++;
+            if (box.contains(itens[0])) msg("Publicando… " + (feitas + falhas.length) + " de " + total + "…");
+          }
+        };
+        await Promise.all([1, 2, 3, 4].map(andar));
+        App.refresh();
+        if (!box.contains(itens[0])) return;
+        sujo = false;
+        await colecao(box, null, tipo, novo, montar);
+        if (falhas.length) { const f = document.createElement("div"); f.className = "adm-card"; f.innerHTML = "<h2>Não publicadas (" + falhas.length + ")</h2><ul>" + falhas.map(([x, m]) => "<li>" + esc(rotulo(x.id, x.dados)) + ": " + esc(m) + "</li>").join("") + "</ul>"; box.prepend(f); }
+        msg(feitas + (feitas === 1 ? " questão publicada." : " questões publicadas.") + (falhas.length ? " Veja as que ficaram de fora." : ""), falhas.length ? "err" : "ok");
+      };
+    }
     box.querySelectorAll("[data-id]").forEach((b) => { b.onclick = () => abre(b.dataset.id); });
   }
   // ---------- Questões ----------

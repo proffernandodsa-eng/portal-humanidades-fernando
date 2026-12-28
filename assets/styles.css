@@ -149,3 +149,4 @@ button:disabled{opacity:.6;cursor:wait}textarea:focus-visible,summary:focus-visi
 @media (max-width:600px){.alt{grid-template-columns:auto 1fr auto}.alt textarea{grid-column:1/-1;grid-row:2}}
 [hidden]{display:none!important}
 #q-campos{display:flex;flex-direction:column;gap:.4rem;scroll-margin-top:130px}#q-campos>.adm-grid{margin:0}
+.adm-marca{display:inline-flex;gap:.6rem;align-items:flex-start;cursor:pointer}.adm-marca input,.adm-lote input{width:1.2rem;height:1.2rem;flex:none;margin:.15rem 0 0}.adm-lote{margin:.8rem 0}.adm-lote label{display:flex;gap:.6rem;align-items:center;font-weight:600;cursor:pointer}

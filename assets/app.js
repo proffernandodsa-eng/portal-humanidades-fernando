@@ -342,7 +342,7 @@
     bag[key] = old; D.img[key] = oldImg;
     return html.slice(html.indexOf("<article"), html.lastIndexOf("</article>") + 10);
   }
-  window.PortalApp = { refresh: refresh, preview: preview, loadImages: loadImages, esc: esc };
+  window.PortalApp = { refresh: refresh, preview: preview, loadImages: loadImages, esc: esc, norm: norm };
 
   D.arquivos = (window.PORTAL_CFG || {}).url + "/storage/v1/object/public/portal-biblioteca/";
   buildIndex();
