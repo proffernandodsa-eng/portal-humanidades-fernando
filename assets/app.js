@@ -344,7 +344,7 @@
     if (openAdmin.loading) return;
     openAdmin.loading = true;
     var load = function (src, next) { var s = document.createElement("script"); s.src = src; s.onload = next; s.onerror = function () { openAdmin.loading = false; var r = document.getElementById("admin-root"); if (r) r.innerHTML = empty("Não foi possível abrir o painel. Recarregue a página."); }; document.head.appendChild(s); };
-    load("assets/vendor/supabase.js", function () { load("assets/provas.js", function () { load("assets/admin.js", function () { window.PortalAdmin.mount(); }); }); });
+    load("assets/vendor/supabase.js", function () { load("assets/provas.js?v=2", function () { load("assets/admin.js?v=2", function () { window.PortalAdmin.mount(); }); }); });
   }
 
   // Aplica ao site o que foi publicado no painel; sem resposta, segue o conteúdo original.
