@@ -7,14 +7,15 @@ window.PortalProvas = function (H) {
   const num = (v) => { const n = parseFloat(String(v == null ? "" : v).replace(",", ".")); return isFinite(n) ? n : 0; };
   const br = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
   const PAPEIS = { "A4 (21 × 29,7 cm)": [595.28, 841.89], "Carta (21,6 × 27,9 cm)": [612, 792], "Ofício (21,6 × 35,6 cm)": [612, 1008], "Ofício 2 (21,6 × 33 cm)": [612, 935.43] };
-  const FONTES = { "Arial": "Sans", "Times New Roman": "Serif" };
+  const FONTES = { "Arial": "Sans", "Times New Roman": "Serif", "Calibri": "Humana" };
   const A4 = Object.keys(PAPEIS)[0], CAMPOS = "Nome | Nº\nDisciplina | Turma | Data\nProfessor(a) | Valor | Nota";
-  const BASE = { nome: "", cabecalho: "Escrito aqui", imagem: "", escola: "", linhas: "", campos: CAMPOS, moldura: "Sim", repetir: "Só na primeira página", papel: A4, sup: "3", inf: "2", esq: "3", dir: "2", fonte: "Arial", tamanho: "12", titulo: "14", entrelinhas: "1,5", espaco: "14", alinhamento: "Justificado", colunas: "1", numeracao: "Questão 1", alternativas: "A)", rodape: "", paginas: "Sim" };
+  const BASE = { nome: "", cabecalho: "Escrito aqui", imagem: "", escola: "", linhas: "", campos: CAMPOS, moldura: "Sim", repetir: "Só na primeira página", papel: A4, sup: "3", inf: "2", esq: "3", dir: "2", fonte: "Arial", tamanho: "12", titulo: "14", entrelinhas: "1,5", espaco: "14", alinhamento: "Justificado", colunas: "1", numeracao: "Questão 1", alternativas: "A)", rodape: "", paginas: "Sim", instrucoes: "", sigla: "", resposta: "Linhas" };
   const MODELOS = {
     "Normas ABNT (A4, margens 3/2 cm, fonte 12, espaço 1,5)": {},
     "Prova escolar (margens 2 cm, fonte 11, espaço 1,15)": { sup: "1,5", inf: "1,5", esq: "2", dir: "2", tamanho: "11", titulo: "13", entrelinhas: "1,15", espaco: "12" },
     "Prova compacta em duas colunas (fonte 10)": { sup: "1,5", inf: "1,5", esq: "1,5", dir: "1,5", tamanho: "10", titulo: "12", entrelinhas: "1,15", espaco: "10", colunas: "2" },
-    "Fonte ampliada para baixa visão (fonte 18)": { sup: "2", inf: "2", esq: "2", dir: "2", tamanho: "18", titulo: "22", entrelinhas: "1,5", espaco: "20", alinhamento: "Esquerda" }
+    "Fonte ampliada para baixa visão (fonte 18)": { sup: "2", inf: "2", esq: "2", dir: "2", tamanho: "18", titulo: "22", entrelinhas: "1,5", espaco: "20", alinhamento: "Esquerda" },
+    "Avaliação com quadro completo: nota, estudante e instruções (Calibri 11, margens 1,27 cm)": { cabecalho: "Quadro completo", sup: "1,27", inf: "1,27", esq: "1,27", dir: "1,27", fonte: "Calibri", tamanho: "11", titulo: "12", entrelinhas: "1,08", espaco: "16", numeracao: "QUESTÃO 01", alternativas: "a)", resposta: "Linhas dentro de um quadro", paginas: "Não", instrucoes: "Esta avaliação contém {questões} questões e vale {valor} pontos. Confira este exemplar.\nUse caneta com tinta azul ou preta.\nQuestões resolvidas com lápis ou rasuradas não serão revisadas.\nFaça letra legível e responda às questões com palavras próprias.\nDê respostas completas, bem estruturadas e não abrevie palavras.\nEmpregue a norma-padrão da língua para responder às questões.\nQuestões objetivas rasuradas serão anuladas.\nRespeite os espaços destinados às respostas." }
   };
   const semCabecalho = Object.assign({}, BASE, { campos: "", moldura: "Não" });
 
@@ -26,10 +27,13 @@ window.PortalProvas = function (H) {
     document.head.appendChild(s);
   }));
   // O gerador só aceita png e jpg: toda imagem passa por aqui e sai em jpg com fundo branco.
+  const urlImg = (n) => /^data:image\//.test(n) ? n : D.arquivos + encodeURIComponent(n); // a matriz padrão traz o logotipo dentro dela
   async function imagem(nome) {
     try {
-      const r = await fetch(D.arquivos + encodeURIComponent(nome)); if (!r.ok) throw 0;
-      const b = await createImageBitmap(await r.blob()), k = Math.min(1, 1800 / Math.max(b.width, b.height)), c = document.createElement("canvas");
+      let b;
+      if (/^data:/.test(nome)) { b = new Image(); b.src = nome; await b.decode(); }
+      else { const r = await fetch(urlImg(nome)); if (!r.ok) throw 0; b = await createImageBitmap(await r.blob()); }
+      const k = Math.min(1, 1800 / Math.max(b.width, b.height)), c = document.createElement("canvas");
       c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k));
       const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
       return { url: c.toDataURL("image/jpeg", 0.92), w: c.width, h: c.height };
@@ -54,7 +58,28 @@ window.PortalProvas = function (H) {
       })] }, layout: grade(forte) };
     });
   }
+  const comVirgula = (n) => br(num(n)) + (Number.isInteger(num(n)) ? ",0" : "");
+  // Quadro completo: logotipo, dados da prova e nota; estudante, nº e turma; instruções numeradas.
+  // Medidas tiradas do modelo da escola: linhas sem folga, "Nº" com traço fino e os demais em negrito.
+  function quadroCompleto(m, M, img, d) {
+    const t = M.tam, w = [0.203, 0.565, 0.099, 0.133].map((p) => M.larg * p - 11.5), n = (x) => ({ text: x, bold: true }), traco = (l) => "_".repeat(Math.max(3, Math.floor(l / (t * 0.5))));
+    const par2 = (x, y, recuo) => ({ columns: [{ width: "53.6%", text: x }, { width: "*", text: y, margin: [recuo || 0, 0, 0, 0] }] }), caixa = (rot, l, forte) => ({ stack: [n(rot), { text: traco(l), bold: forte }], alignment: "center" });
+    const inst = lines(d.regras), regra = { colSpan: 4, stack: [Object.assign(n("I N S T R U Ç Õ E S"), { alignment: "center" })].concat(inst.map((x, i) => ({ columns: [{ width: 18, text: (i + 1) + "." }, { width: "*", text: x }] }))) };
+    return [{ fontSize: t, lineHeight: 1, table: { widths: w, dontBreakRows: true, body: [
+      [img ? { image: img.url, fit: [w[0], 59], alignment: "center", verticalAlignment: "middle" } : { text: m.escola || "", bold: true, alignment: "center", verticalAlignment: "middle" },
+        { stack: [{ text: [n("TIPO DE VERIFICAÇÃO"), ": " + d.titulo], fontSize: t - 1, margin: [0, 0, 0, 1] },
+          par2([n("VALOR: " + (num(d.valor) ? comVirgula(d.valor) : traco(30))), " pontos"], [n("DATA: " + (d.data || "____/____/______"))]),
+          par2([n("DISCIPLINA"), ": " + (d.componente || "")], [n("ANO/SÉRIE: " + (d.turma || ""))], t * 2),
+          { text: [n("PROFESSOR: "), d.professor || ""] }] },
+        { colSpan: 2, stack: [n("NOTA:"), " ", " ", n(traco((w[2] + w[3] + 11.5) * 0.9))], alignment: "center" }, {}],
+      [{ colSpan: 2, columns: [{ width: t * 6.7, text: "ESTUDANTE:", bold: true, margin: [t * 0.5, t * 0.6, 0, 0] }, { width: "*", text: traco((w[0] + w[1]) * 0.75), bold: true, margin: [t * 0.5, t * 1.05, 0, 0] }] }, {}, caixa("Nº.", w[2] * 0.96), caixa("TURMA:", w[3] * 0.97, true)]
+    ].concat(inst.length ? [[regra, {}, {}, {}]] : []) }, layout: { hLineWidth: () => 0.5, vLineWidth: () => 0.5, paddingLeft: () => 5.4, paddingRight: () => 5.4, paddingTop: () => 0.5, paddingBottom: () => 0.5 } }];
+  }
   function cabecalho(m, M, img, dados) {
+    if (m.cabecalho === "Quadro completo") {
+      if (dados.regras != null) return quadroCompleto(m, M, img, dados);
+      m = Object.assign({}, m, { campos: "" }); // gabarito e textos do site: só logotipo e nome da escola
+    }
     const fora = [], forte = m.moldura === "Sim";
     if (m.cabecalho === "Imagem pronta" && img) fora.push({ image: img.url, fit: [M.larg, 230], alignment: "center", margin: [0, 0, 0, m.campos ? 4 : 0] });
     else {
@@ -79,6 +104,11 @@ window.PortalProvas = function (H) {
     return out;
   };
   const pautas = (n) => ({ table: { widths: ["*"], heights: 20, dontBreakRows: true, body: Array.from({ length: n }, () => [{ text: " ", fontSize: 8, border: [false, false, false, true] }]) }, layout: { hLineWidth: (i) => i ? 0.6 : 0, vLineWidth: () => 0, hLineColor: () => "#666", paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 4, 0, 0] });
+  const quadroPautas = (n) => { const lado = (e, i, f) => ({ text: "", border: [e, !i, !e, f] }); return { table: { widths: [0, "*", 0], heights: (i) => i < n ? 21 : 3, body: Array.from({ length: n + 1 }, (_, i) => [lado(true, i, i === n), { text: " ", fontSize: i < n ? 6 : 2, border: [false, !i, false, true] }, lado(false, i, i === n)]) }, layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6, paddingLeft: () => 2, paddingRight: () => 2, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 6, 0, 0] }; };
+  const espacoResposta = (b, m) => { const n = Math.min(60, Math.round(num(b.linhas))); return n > 0 ? [m.resposta === "Linhas dentro de um quadro" ? quadroPautas(n) : pautas(n)] : []; };
+  const COMANDOS = /(?<![\p{L}])(O QUE É|O QUE|POR QU[EÊ]|EXPLIQUE|CITE|DESCREVA|COMPARE|ANALISE|IDENTIFIQUE|JUSTIFIQUE|DIFERENCIE|RELACIONE|COMENTE|DEFINA|DISCORRA|APRESENTE|ELABORE|RESPONDA|ARGUMENTE|INTERPRETE|APONTE|INDIQUE|ESCREVA|RESUMA)(?![\p{L}])/gu;
+  // Verbo de comando escrito em maiúsculas sai em negrito.
+  const comandos = (no) => typeof no.text === "string" && no.text.search(COMANDOS) >= 0 ? Object.assign({}, no, { text: no.text.split(COMANDOS).map((x, i) => ({ text: x, bold: i % 2 === 1 || !!no.bold })) }) : no;
   const valeNota = (p) => num(p) > 0 ? " (" + br(num(p)) + (num(p) >= 2 ? " pontos)" : " ponto)") : "";
   const origem = (q) => q.exame && q.exame !== "Autoral" ? " (" + [q.exame, q.ano].filter(Boolean).join(" ") + ")" : "";
   const letra = (m, i) => { const L = "ABCDEFGH"[i]; return { "A)": L + ")", "a)": L.toLowerCase() + ")", "(A)": "(" + L + ")", "(   )": "(   ) " + L }[m.alternativas] || L + ")"; };
@@ -90,22 +120,33 @@ window.PortalProvas = function (H) {
       String(b.texto || "").split(/\n\s*\n/).forEach((p) => { if (/^## /.test(p)) nos.push({ text: p.slice(3), bold: true, margin: [0, 6, 0, 2], headlineLevel: 1 }); else nos.push(...texto(p, M, { margin: [0, 0, 0, 4] })); });
       return nos.concat({ text: "", margin: [0, 0, 0, esp] });
     }
-    const q = b.t === "questao" ? b.q : { enunciado: b.texto, alternativas: [] }, junto = m.numeracao !== "Questão 1", rot = junto ? n + (m.numeracao === "1)" ? ")" : ".") : "Questão " + n;
+    const q = b.t === "questao" ? b.q : { enunciado: b.texto, alternativas: [] }, junto = /^1/.test(m.numeracao), alta = m.numeracao === "QUESTÃO 01", rot = junto ? n + (m.numeracao === "1)" ? ")" : ".") : alta ? "QUESTÃO " + String(n).padStart(2, "0") : "Questão " + n;
     const corpo = [], partes = String(q.enunciado || "").split(/\s*\[imagem\]\s*/); if (partes.length < 2) partes.unshift("");
     if (b.titulo) corpo.push({ text: b.titulo, bold: true });
+    // Pergunta aberta com itens: cada linha iniciada por a), b)… ganha o próprio espaço de resposta.
+    const itens = b.t === "aberta" && /^\s*b\)\s/m.test(b.texto || "") ? String(b.texto).split(/^\s*(?=[a-h]\)\s)/m) : [];
+    if (itens.length) partes.splice(0, 9, "", /^[a-h]\)\s/.test(itens[0]) ? "" : itens.shift());
     for (let i = 0; i < partes.length; i++) {
       if (i === 1 && q.imagem) { const im = await imagem(q.imagem), w = Math.min(M.col, im.w * 0.55, 380); corpo.push({ image: im.url, alto: w * im.h / im.w, fit: [w, 300], alignment: "center", margin: [0, 6, 0, 6] }); }
       corpo.push(...texto(partes[i], M));
     }
-    const cab = [{ text: rot, bold: true }, { text: valeNota(b.pontos) + origem(q), bold: !junto }];
+    if (b.t === "aberta") corpo.forEach((x, i) => { corpo[i] = comandos(x); });
+    const dentro = alta && [origem(q).slice(2, -1).replace(/ (\d{4})$/, " – $1") || (m.sigla ? m.sigla + " – " + (m.anoProva || "") : ""), num(b.pontos) > 0 ? comVirgula(b.pontos) + (num(b.pontos) >= 2 ? " pontos" : " ponto") : ""].filter(Boolean).join(" – ");
+    const cab = [{ text: rot, bold: true, decoration: alta ? "underline" : undefined }, { text: alta ? (dentro ? " (" + dentro + ")" : "") : valeNota(b.pontos) + origem(q), bold: !junto }];
     if (junto && corpo[0] && corpo[0].text) corpo[0] = Object.assign({}, corpo[0], { text: [cab[0], { text: cab[1].text + " " }, { text: corpo[0].text, bold: !!corpo[0].bold }] });
-    else corpo.unshift({ text: cab, margin: [0, 0, 0, 3], headlineLevel: 1 });
-    const n0 = corpo.length, alts = (q.alternativas || []).map((a, i) => ({ columns: [{ width: m.alternativas === "(   )" ? M.tam * 2.9 : M.tam * 1.8, text: letra(m, i) }, Object.assign({ width: "*" }, par(a, M))], columnGap: 2, margin: [0, 2, 0, 0] }));
+    else corpo.unshift({ text: cab, margin: [0, 0, 0, alta ? 7 : 3], headlineLevel: 1 });
+    const n0 = corpo.length, alts = (q.alternativas || []).map((a, i) => ({ columns: [{ width: m.alternativas === "(   )" ? M.tam * 2.9 : M.tam * 1.8, text: letra(m, i) }, Object.assign({ width: "*" }, par(a, M))], columnGap: 2, margin: [alta ? 18 : 0, 2, 0, 0] }));
     if (alts.length) corpo.push({ stack: alts, unbreakable: true, margin: [0, 5, 0, 0] });
-    else if (num(b.linhas) > 0) corpo.push(pautas(Math.min(60, Math.round(num(b.linhas)))));
+    else if (!itens.length) corpo.push(...espacoResposta(b, m));
     // Nada de número sozinho no fim da página: questão pequena fica inteira; na grande, o começo e o fim ficam unidos.
     const alt = (x) => x.image ? Math.min(300, x.alto || 300) + 12 : x.stack ? x.stack.reduce((s, y) => s + alt(y.columns[1]) + 2, 5) : x.table ? x.table.body.length * 21 : ((typeof x.text === "string" ? x.text : (x.text || []).map((y) => y.text).join("")).length * M.tam * 0.5 / M.col + 1) * M.tam * 1.15 * (num(m.entrelinhas) || 1.15);
     const cabe = (xs, k) => xs.reduce((s, x) => s + alt(x), 0) < M.pag.height * k, bloco = (xs) => cabe(xs, 0.52) ? [{ stack: xs, unbreakable: true }] : xs;
+    if (itens.length) {
+      const gs = itens.map((t, i) => [{ columns: [{ width: M.tam * 1.8, text: t.slice(0, 2), bold: true }, { width: "*", stack: texto(t.slice(2), M).map(comandos) }], columnGap: 2, margin: [alta ? 18 : 0, i ? 10 : 6, 0, 0] }].concat(espacoResposta(b, m)));
+      const altG = (g) => 2 * M.tam * 2 + num(b.linhas) * 21, junta = (xs) => altG() < M.pag.height * 0.5 ? [{ stack: xs, unbreakable: true }] : xs;
+      const comeco = cabe(corpo, 0.3) ? junta(corpo.concat(gs[0])) : corpo.concat(junta(gs[0]));
+      return comeco.concat(...gs.slice(1).map(junta), { text: "", margin: [0, 0, 0, esp] });
+    }
     if (cabe(corpo, 0.32)) return bloco(corpo).concat({ text: "", margin: [0, 0, 0, esp] });
     const fim = corpo.length > n0 ? corpo.splice(n0 - 1) : [];
     let ate = corpo.findIndex((x) => x.image || (typeof x.text === "string" && x.text.length > 40)) + 1; if (!ate) ate = corpo.length;
@@ -147,8 +188,10 @@ window.PortalProvas = function (H) {
     m = Object.assign({}, BASE, m); if (comentado) Object.assign(m, { tamanho: "11", titulo: "14", entrelinhas: "1,15" }); const M = medidas(m), total = p.blocos.reduce((s, b) => s + (numerado(b) ? num(b.pontos) : 0), 0);
     const dados = Object.assign({}, p, { valor: p.valor || (total ? br(total) : "") }), corpo = []; let n = 0;
     if (!comentado) {
+      m.anoProva = (String(p.data || "").match(/\d{4}/) || [new Date().getFullYear()])[0];
       for (const b of p.blocos) corpo.push(...await montarBloco(b, numerado(b) ? ++n : 0, m, M));
-      const inst = texto(p.instrucoes, M);
+      const regras = String(p.instrucoes || m.instrucoes || "").replace(/\{quest(õ|o)es\}/gi, n).replace(/\{valor\}/gi, num(dados.valor) ? br(num(dados.valor)) : "____"), inst = texto(regras, M);
+      if (m.cabecalho === "Quadro completo") return gerar(m, Object.assign(dados, { regras }), { corpo }, p.titulo);
       return gerar(m, dados, { inicio: titulo(p.titulo, M).concat(inst.length ? { stack: [{ text: "Instruções", bold: true }].concat(inst), margin: [0, 0, 0, 12] } : []), corpo }, p.titulo);
     }
     const quest = p.blocos.filter(numerado), linhasT = [["Questão", "Resposta", "Valor", "Origem"].map((t) => ({ text: t, bold: true }))];
@@ -230,23 +273,31 @@ window.PortalProvas = function (H) {
   }
 
   // ---------- Matrizes ----------
-  async function listar() { const r = await sb.from("portal_conteudos").select("id,dados").eq("tipo", "matriz").order("id").limit(200); if (r.error) throw r.error; return r.data.sort((a, b) => a.dados.nome.localeCompare(b.dados.nome)); }
+  // Matriz padrão da escola: vem de portal_modelos. Se a equipe editar, vale a cópia salva em portal_conteudos com o mesmo id.
+  let PADRAO = [];
+  const ehPadrao = (id) => PADRAO.some((p) => p.id === id);
+  async function padroes() { const r = await sb.from("portal_modelos").select("id,dados").order("id").limit(20); if (!r.error) PADRAO = r.data; return PADRAO; }
+  async function listar() {
+    const [r] = await Promise.all([sb.from("portal_conteudos").select("id,dados").eq("tipo", "matriz").order("id").limit(200), padroes()]); if (r.error) throw r.error;
+    return PADRAO.filter((p) => !r.data.some((x) => x.id === p.id)).concat(r.data).sort((a, b) => ehPadrao(b.id) - ehPadrao(a.id) || a.dados.nome.localeCompare(b.dados.nome));
+  }
   const medida = (id, rot, v, a, b, passo) => campo(id, rot, String(v).replace(",", "."), 'type="number" min="' + a + '" max="' + b + '" step="' + passo + '" inputmode="decimal"');
   function matrizForm(m) {
     m = Object.assign({}, BASE, m);
-    return '<label for="m-modelo">Começar de uma formatação pronta (muda só as medidas da parte 2)</label><select id="m-modelo"><option value="">Escolha, se quiser…</option>' + Object.keys(MODELOS).map((k) => "<option>" + esc(k) + "</option>").join("") + "</select>" +
+    return '<label for="m-modelo">Começar de uma formatação pronta (preenche as medidas para você)</label><select id="m-modelo"><option value="">Escolha, se quiser…</option>' + Object.keys(MODELOS).map((k) => "<option>" + esc(k) + "</option>").join("") + "</select>" +
       campo("m-nome", "Nome da matriz (só a equipe vê)", m.nome, 'placeholder="Exemplo: Prova bimestral, escola A" maxlength="80"') +
-      "<h2>1. Cabeçalho</h2>" + lista("m-cab", "Como é o cabeçalho", ["Escrito aqui", "Imagem pronta"], m.cabecalho) + '<p class="muted">Use <b>Imagem pronta</b> se você já tem o cabeçalho da escola em foto ou print. Use <b>Escrito aqui</b> para digitar o nome da escola e, se quiser, enviar o logotipo.</p>' +
+      "<h2>1. Cabeçalho</h2>" + lista("m-cab", "Como é o cabeçalho", ["Escrito aqui", "Imagem pronta", "Quadro completo"], m.cabecalho) + '<p class="muted">Use <b>Imagem pronta</b> se você já tem o cabeçalho da escola em foto ou print. Use <b>Escrito aqui</b> para digitar o nome da escola e, se quiser, enviar o logotipo. Use <b>Quadro completo</b> para o quadro com logotipo, tipo de verificação, valor, data, nota, estudante, turma e instruções: ele se preenche com os dados da prova.</p>' +
       '<label for="m-file" id="m-rot"></label><input id="m-file" type="file" accept=".png,.jpg,.jpeg,.webp"><input id="m-img" type="hidden" value="' + esc(m.imagem) + '"><div id="m-atual"></div>' +
       '<div id="m-escrito">' + campo("m-esc", "Nome da escola", m.escola) + area("m-lin", "Linhas abaixo do nome (uma por linha: endereço, ano letivo, etapa…)", m.linhas, 2) + "</div>" +
-      area("m-cam", "Campos do estudante", m.campos, 4) + '<p class="muted">Cada linha vira uma linha do quadro. Separe os espaços com a barra <b>|</b>. Para deixar algo já escrito, use dois-pontos, como em <b>Professor: Fernando</b>. Disciplina, turma, data, professor e valor são preenchidos com os dados da prova. Deixe vazio se a imagem já tem esses campos.</p>' +
-      '<div class="adm-grid">' + lista("m-mol", "Moldura em volta", ["Sim", "Não"], m.moldura) + lista("m-rep", "Onde o cabeçalho aparece", ["Só na primeira página", "Em todas as páginas"], m.repetir) + "</div>" +
+      '<div id="m-quadro">' + area("m-cam", "Campos do estudante", m.campos, 4) + '<p class="muted">Cada linha vira uma linha do quadro. Separe os espaços com a barra <b>|</b>. Para deixar algo já escrito, use dois-pontos, como em <b>Professor: Fernando</b>. Disciplina, turma, data, professor e valor são preenchidos com os dados da prova. Deixe vazio se a imagem já tem esses campos.</p>' + lista("m-mol", "Moldura em volta", ["Sim", "Não"], m.moldura) + "</div>" +
+      area("m-ins", "Instruções padrão (uma por linha)", m.instrucoes, 4) + '<p class="muted">Entram em toda prova feita com esta matriz, se a prova não tiver instruções próprias. <b>{questões}</b> e <b>{valor}</b> viram os números da prova.</p>' +
+      '<div class="adm-grid">' + lista("m-rep", "Onde o cabeçalho aparece", ["Só na primeira página", "Em todas as páginas"], m.repetir) + "</div>" +
       '<h2>2. Página e letra</h2><div class="adm-grid">' + lista("m-pap", "Papel", Object.keys(PAPEIS), m.papel) + medida("m-sup", "Margem de cima (cm)", m.sup, 0.5, 6, 0.1) + medida("m-inf", "Margem de baixo (cm)", m.inf, 0.5, 6, 0.1) + medida("m-esq", "Margem esquerda (cm)", m.esq, 0.5, 6, 0.1) + medida("m-dir", "Margem direita (cm)", m.dir, 0.5, 6, 0.1) +
-      lista("m-fon", "Letra", Object.keys(FONTES), m.fonte) + medida("m-tam", "Tamanho da letra", m.tamanho, 7, 28, 0.5) + medida("m-tit", "Tamanho do título", m.titulo, 8, 36, 0.5) + lista("m-ent", "Espaço entre linhas", ["1", "1,15", "1,5", "2"], m.entrelinhas) + medida("m-esp", "Espaço entre questões (pontos)", m.espaco, 0, 60, 1) + lista("m-ali", "Alinhamento", ["Justificado", "Esquerda"], m.alinhamento) + lista("m-col", "Colunas", ["1", "2"], m.colunas) + "</div>" +
-      '<h2>3. Questões e rodapé</h2><div class="adm-grid">' + lista("m-num", "Numeração", ["Questão 1", "1.", "1)"], m.numeracao) + lista("m-alt", "Alternativas", ["A)", "a)", "(A)", "(   )"], m.alternativas) + lista("m-pag", "Número da página", ["Sim", "Não"], m.paginas) + "</div>" + campo("m-rod", "Texto do rodapé (opcional)", m.rodape, 'maxlength="160"');
+      lista("m-fon", "Letra", Object.keys(FONTES), m.fonte) + medida("m-tam", "Tamanho da letra", m.tamanho, 7, 28, 0.5) + medida("m-tit", "Tamanho do título", m.titulo, 8, 36, 0.5) + lista("m-ent", "Espaço entre linhas", ["1", "1,08", "1,15", "1,5", "2"], m.entrelinhas) + medida("m-esp", "Espaço entre questões (pontos)", m.espaco, 0, 60, 1) + lista("m-ali", "Alinhamento", ["Justificado", "Esquerda"], m.alinhamento) + lista("m-col", "Colunas", ["1", "2"], m.colunas) + "</div>" +
+      '<h2>3. Questões e rodapé</h2><div class="adm-grid">' + lista("m-num", "Numeração", ["Questão 1", "1.", "1)", "QUESTÃO 01"], m.numeracao) + lista("m-alt", "Alternativas", ["A)", "a)", "(A)", "(   )"], m.alternativas) + lista("m-pag", "Número da página", ["Sim", "Não"], m.paginas) + lista("m-res", "Espaço de resposta", ["Linhas", "Linhas dentro de um quadro"], m.resposta) + campo("m-sig", "Nome curto da escola nas questões próprias", m.sigla, 'maxlength="40"') + "</div><p class=\"muted\">O nome curto aparece na numeração <b>QUESTÃO 01</b>, como em (Escola – 2027 – 1,0 ponto). Questões de vestibular mostram a prova de origem.</p>" + campo("m-rod", "Texto do rodapé (opcional)", m.rodape, 'maxlength="160"');
   }
   function matrizLer() {
-    const ids = { nome: "m-nome", cabecalho: "m-cab", imagem: "m-img", escola: "m-esc", linhas: "m-lin", campos: "m-cam", moldura: "m-mol", repetir: "m-rep", papel: "m-pap", sup: "m-sup", inf: "m-inf", esq: "m-esq", dir: "m-dir", fonte: "m-fon", tamanho: "m-tam", titulo: "m-tit", entrelinhas: "m-ent", espaco: "m-esp", alinhamento: "m-ali", colunas: "m-col", numeracao: "m-num", alternativas: "m-alt", rodape: "m-rod", paginas: "m-pag" }, m = {};
+    const ids = { nome: "m-nome", cabecalho: "m-cab", imagem: "m-img", escola: "m-esc", linhas: "m-lin", campos: "m-cam", moldura: "m-mol", repetir: "m-rep", papel: "m-pap", sup: "m-sup", inf: "m-inf", esq: "m-esq", dir: "m-dir", fonte: "m-fon", tamanho: "m-tam", titulo: "m-tit", entrelinhas: "m-ent", espaco: "m-esp", alinhamento: "m-ali", colunas: "m-col", numeracao: "m-num", alternativas: "m-alt", rodape: "m-rod", paginas: "m-pag", instrucoes: "m-ins", sigla: "m-sig", resposta: "m-res" }, m = {};
     Object.entries(ids).forEach(([k, id]) => {
       const e = $(id); m[k] = val(id);
       if (e.type === "number") { const n = num(e.value); if (!e.value || n < +e.min || n > +e.max) falta(id, "Confira “" + e.closest("label").firstChild.textContent + "”: use um valor de " + br(+e.min) + " a " + br(+e.max) + "."); m[k] = br(n); }
@@ -258,14 +309,15 @@ window.PortalProvas = function (H) {
   function matrizLigar() {
     const mostrar = () => {
       const pronta = $("m-cab").value === "Imagem pronta", n = $("m-img").value;
-      $("m-escrito").hidden = pronta; $("m-rot").textContent = pronta ? "Imagem do cabeçalho (png, jpg ou webp, até 10 MB)" : "Logotipo da escola, se quiser (png, jpg ou webp, até 10 MB)";
-      $("m-atual").innerHTML = n ? '<img class="q-img" src="' + esc(D.arquivos + encodeURIComponent(n)) + '" alt="Imagem enviada"><p><button type="button" class="btn-sec" id="m-sem">Tirar a imagem</button></p>' : "";
+      $("m-escrito").hidden = pronta; $("m-quadro").hidden = $("m-cab").value === "Quadro completo"; $("m-rot").textContent = pronta ? "Imagem do cabeçalho (png, jpg ou webp, até 10 MB)" : "Logotipo da escola, se quiser (png, jpg ou webp, até 10 MB)";
+      $("m-atual").innerHTML = n ? '<img class="q-img" src="' + esc(urlImg(n)) + '" alt="Imagem enviada"><p><button type="button" class="btn-sec" id="m-sem">Tirar a imagem</button></p>' : "";
       if (n) $("m-sem").onclick = () => { $("m-img").value = ""; $("m-file").value = ""; H.mudou(); mostrar(); };
     };
     $("m-cab").onchange = mostrar; mostrar();
     $("m-modelo").onchange = (e) => {
       const p = MODELOS[e.target.value]; if (!p) return; const v = Object.assign({}, BASE, p);
       Object.entries({ papel: "m-pap", sup: "m-sup", inf: "m-inf", esq: "m-esq", dir: "m-dir", tamanho: "m-tam", titulo: "m-tit", entrelinhas: "m-ent", espaco: "m-esp", alinhamento: "m-ali", colunas: "m-col" }).forEach(([k, id]) => { $(id).value = $(id).type === "number" ? v[k].replace(",", ".") : v[k]; });
+      Object.entries({ cabecalho: "m-cab", fonte: "m-fon", numeracao: "m-num", alternativas: "m-alt", resposta: "m-res", paginas: "m-pag", instrucoes: "m-ins" }).forEach(([k, id]) => { if (p[k]) $(id).value = p[k]; }); mostrar();
       H.mudou(); msg("Medidas preenchidas. Você pode mudar cada uma.");
     };
     $("m-file").onchange = async (e) => {
@@ -281,9 +333,9 @@ window.PortalProvas = function (H) {
   }
   const AMOSTRA = () => ({ titulo: "Avaliação de demonstração", componente: "Filosofia", turma: "1ª série", instrucoes: "Leia cada questão com atenção.\nResponda à caneta azul ou preta.", blocos: [{ t: "questao", q: EXEMPLO, pontos: "1" }, { t: "aberta", texto: "Explique, com suas palavras, a diferença entre opinião e conhecimento. Dê um exemplo.", linhas: "6", pontos: "2" }, { t: "questao", q: EXEMPLO, pontos: "1" }] });
   const matrizes = (box, abrir) => colecao(box, abrir, "matriz", "Nova matriz", {
-    privado: true, padrao: clone(BASE), campos: matrizForm, ler: matrizLer, lista: (b) => bancoNaMatriz(b),
+    privado: true, padrao: clone(BASE), extras: padroes, campos: matrizForm, ler: matrizLer, lista: (b) => bancoNaMatriz(b),
     pronto() { matrizLigar(); const b = $("adm-body"); if (!b.querySelector(".banco")) bancoNaMatriz(b, this.id); },
-    pdfs: [["Baixar PDF de teste", seguro((m) => provaPDF(AMOSTRA(), m))]]
+    pdfs: [["Baixar PDF de teste", seguro((m) => provaPDF(Object.assign(AMOSTRA(), m.instrucoes ? { instrucoes: "" } : {}), m))]]
   });
 
   // ---------- Provas e atividades ----------
@@ -296,8 +348,8 @@ window.PortalProvas = function (H) {
     return colecao(box, abrir, "prova", "Nova prova ou atividade", {
       privado: true, padrao: { titulo: "", tipo: "Prova", matriz: MS[0] ? MS[0].id : "", componente: "Filosofia", blocos: [] },
       campos: (p) => (MS.length ? "" : '<p class="note">Você ainda não tem matriz. A prova sai na formatação da ABNT, sem cabeçalho de escola. Para usar o cabeçalho da sua escola, crie uma na aba <b>Matrizes</b>.</p>') +
-        '<h2>1. Dados</h2><div class="adm-grid">' + campo("v-tit", "Título", p.titulo, 'placeholder="Exemplo: Avaliação do 1º bimestre" maxlength="140"') + lista("v-tip", "Tipo", TIPOS, p.tipo) + '<label>Matriz (cabeçalho e formatação)<select id="v-mat"><option value="">Normas ABNT, sem cabeçalho de escola</option>' + MS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === p.matriz ? " selected" : "") + ">" + esc(x.dados.nome) + "</option>").join("") + "</select></label>" + lista("v-com", "Disciplina", D.componentes, p.componente) + campo("v-tur", "Turma", p.turma, 'maxlength="60"') + campo("v-dat", "Data (deixe vazio para o estudante preencher)", p.data, 'maxlength="40"') + campo("v-pro", "Professor(a)", p.professor, 'maxlength="80"') + campo("v-val", "Valor total", p.valor, 'inputmode="decimal" maxlength="10"') + "</div>" + area("v-ins", "Instruções (opcional)", p.instrucoes, 3) +
-        '<h2>2. Questões e textos</h2><div id="v-blocos"></div><p id="v-soma" class="muted"></p><div class="adm-actions"><button type="button" class="btn-sec" data-novo="aberta">Escrever pergunta aberta</button><button type="button" class="btn-sec" data-novo="texto">Escrever texto de apoio</button><button type="button" class="btn-sec" id="v-div">Dividir o valor por igual</button></div>' +
+        '<h2>1. Dados</h2><div class="adm-grid">' + campo("v-tit", "Título", p.titulo, 'placeholder="Exemplo: Avaliação do 1º bimestre" maxlength="140"') + lista("v-tip", "Tipo", TIPOS, p.tipo) + '<label>Matriz (cabeçalho e formatação)<select id="v-mat"><option value="">Normas ABNT, sem cabeçalho de escola</option>' + MS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === p.matriz ? " selected" : "") + ">" + esc(x.dados.nome) + "</option>").join("") + "</select></label>" + lista("v-com", "Disciplina", D.componentes, p.componente) + campo("v-tur", "Ano/série ou turma", p.turma, 'maxlength="60"') + campo("v-dat", "Data (deixe vazio para o estudante preencher)", p.data, 'maxlength="40"') + campo("v-pro", "Professor(a)", p.professor, 'maxlength="80"') + campo("v-val", "Valor total", p.valor, 'inputmode="decimal" maxlength="10"') + "</div>" + area("v-ins", "Instruções (vazio = usa as instruções da matriz)", p.instrucoes, 3) +
+        '<h2>2. Questões e textos</h2><div id="v-blocos"></div><p id="v-soma" class="muted"></p><div class="adm-actions"><button type="button" class="btn-sec" data-novo="aberta">Escrever pergunta aberta</button><button type="button" class="btn-sec" data-novo="texto">Escrever texto de apoio</button><button type="button" class="btn-sec" id="v-div">Dividir o valor por igual</button></div><p class="muted">Pergunta com itens: comece as linhas com <b>a)</b>, <b>b)</b>… e cada item ganha o próprio espaço de resposta.</p>' +
         '<fieldset><legend>Acrescentar do portal</legend><div class="adm-grid"><label>De onde<select id="v-de"><option value="q">Banco de questões</option><option value="a">Atividades do site</option><option value="c">Texto de um capítulo</option></select></label><label>Procurar<input id="v-busca" type="search" placeholder="Exemplo: enem 2023 kant"></label></div><p id="v-achei" class="muted" role="status"></p><ul class="adm-list" id="v-lista"></ul></fieldset>',
       pronto: (p) => provaLigar(p),
       ler: () => {

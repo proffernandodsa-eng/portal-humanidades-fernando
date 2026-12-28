@@ -26,3 +26,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 == fontes/PortalSans e fontes/PortalSerif ==
 Versões reduzidas e renomeadas de Liberation Sans e Liberation Serif 2, sob a SIL Open Font License 1.1 (https://openfontlicense.org).
 Digitized data copyright (c) 2010 Google Corporation. Copyright (c) 2012 Red Hat, Inc.
+
+== fontes/PortalHumana ==
+Versão reduzida e renomeada de Carlito, sob a SIL Open Font License 1.1 (https://openfontlicense.org).
+Copyright 2013 The Carlito Project Authors (https://github.com/googlefonts/carlito)

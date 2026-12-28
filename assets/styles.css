@@ -166,6 +166,6 @@ button,.btn,select,input:not([type=checkbox]):not([type=radio]){min-height:44px}
 main{min-height:100vh}
 @media (min-width:601px){.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 @media (min-width:1341px){.top{flex-wrap:nowrap}.brand{font-size:1.05rem;white-space:nowrap}nav#nav{flex-wrap:nowrap;gap:0}nav#nav a{font-size:.84rem;padding:.6rem .5rem;white-space:nowrap}}
-.bloco .adm-actions{margin-top:.4rem}.bloco textarea{width:100%}#v-blocos{display:flex;flex-direction:column;gap:.8rem}#v-lista li,#k-lista li{display:flex;gap:.8rem;justify-content:space-between;align-items:flex-start}#v-lista details,#k-lista details{min-width:0;flex:1}#m-escrito{display:flex;flex-direction:column;gap:.4rem}#m-escrito[hidden]{display:none}
+.bloco .adm-actions{margin-top:.4rem}.bloco textarea{width:100%}#v-blocos{display:flex;flex-direction:column;gap:.8rem}#v-lista li,#k-lista li{display:flex;gap:.8rem;justify-content:space-between;align-items:flex-start}#v-lista details,#k-lista details{min-width:0;flex:1}#m-escrito,#m-quadro{display:flex;flex-direction:column;gap:.4rem}#m-escrito[hidden],#m-quadro[hidden]{display:none}
 .exportar{max-width:520px}.exportar .adm-card{margin:0}
 .banco{margin-top:1.5rem}.banco li input{width:1.4rem;height:1.4rem;flex:none;margin:.2rem 0 0}.banco summary{font-weight:400}.banco summary b{font-weight:600}.banco .adm-bar{position:sticky;bottom:0;border:1px solid var(--line)}
