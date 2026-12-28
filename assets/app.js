@@ -1,6 +1,7 @@
 (function () {
   "use strict";
   var D = window.PORTAL, main = document.getElementById("main");
+  var own = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var ul = function (a) { return "<ul>" + a.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>"; };
   var ol = function (a) { return "<ol>" + a.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol>"; };
@@ -25,8 +26,10 @@
   };
   var empty = function (t) { return '<div class="empty" role="status">' + esc(t) + "</div>"; };
 
-  // Índice de busca construído a partir dos dados.
+  // Índice de busca construído a partir dos dados (refeito quando chega conteúdo publicado pelo painel).
   var index = [];
+  function buildIndex() {
+  index = [];
   Object.keys(D.er).forEach(function (a) {
     var y = D.er[a], h = "#/ensino-religioso/" + a;
     index.push([a + "º ano · Ensino Religioso", y.titulo + " — " + y.foco, h]);
@@ -47,6 +50,9 @@
     var comp = k.replace(/\d/g, ""), n = k.replace(/\D/g, ""), base = comp === "er" ? "#/ensino-religioso/" : comp === "fil" ? "#/filosofia/" : "#/sociologia/";
     D.top[k].forEach(function (x, i) { var title = comp === "er" ? D.er[n].conteudos[i] : D[comp][n][1][i]; index.push(["Resumo · " + title, x.t.join(" ") + " " + x.c.join(" "), base + n + "/" + (i + 1)]); });
   });
+  (D.recursos || []).forEach(function (x) { index.push(["Biblioteca · " + x.categoria, x.titulo + " — " + (x.descricao || ""), "#/biblioteca"]); });
+  (D.questoes || []).forEach(function (x) { index.push(["Questão · " + x.componente, x.enunciado, "#/banco-de-questoes"]); });
+  }
   var norm = function (s) { return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); };
 
   var pages = {
@@ -54,7 +60,7 @@
       return '<section class="hero home"><span class="kicker">Currículo · Planejamento · Recursos</span><h1>Portal de Humanidades e Formação Integral</h1><p class="lead">Conteúdos, planejamentos, recursos didáticos e banco de questões de Filosofia, Sociologia e Ensino Religioso, articulados ao Paradigma Pedagógico Inaciano.</p>' + searchForm() + "</section>" +
         '<section><h2>Ensino Fundamental II</h2><div class="grid">' + card("#/ensino-religioso", "6º ao 9º ano", "Ensino Religioso", "Matriz por ano, habilidades BNCC, progressão vertical do 1º ao 9º ano e modelo de planejamento 2027.") + "</div></section>" +
         '<section><h2>Ensino Médio</h2><div class="grid">' + card("#/filosofia", "1ª a 3ª série", "Filosofia", "Da atitude filosófica aos problemas do presente.") + card("#/sociologia", "1ª a 3ª série", "Sociologia", "Olhar sociológico, desigualdades, poder e cidadania.") + "</div></section>" +
-        '<section><h2>Transversal</h2><div class="grid">' + card("#/formacao-integral", "PPI", "Formação Integral e Pedagogia Inaciana", "Contexto, experiência, reflexão, ação e avaliação.") + card("#/atividades", "30 atividades", "Atividades", "Todas as atividades com fonte, por disciplina.") + card("#/banco-de-questoes", "ENEM e vestibulares", "Banco de questões", "Questões com fonte, gabarito e habilidade.") + card("#/biblioteca", "Recursos", "Biblioteca", "Imagens, mapas mentais, vídeos e textos.") + "</div></section>";
+        '<section><h2>Transversal</h2><div class="grid">' + card("#/formacao-integral", "PPI", "Formação Integral e Pedagogia Inaciana", "Contexto, experiência, reflexão, ação e avaliação.") + card("#/atividades", Object.keys(D.atividades).reduce(function (n, k) { return n + D.atividades[k].length; }, 0) + " atividades", "Atividades", "Todas as atividades com fonte, por disciplina.") + card("#/banco-de-questoes", "ENEM e vestibulares", "Banco de questões", "Questões com fonte, gabarito e habilidade.") + card("#/biblioteca", "Recursos", "Biblioteca", "Imagens, mapas mentais, vídeos e textos.") + "</div></section>";
     },
     "ensino-religioso": function () {
       return crumbs([["Ensino Religioso"]]) + hero("Ensino Fundamental II · 6º ao 9º ano", "Ensino Religioso", "Estudo plural e respeitoso dos fenômenos religiosos e das filosofias de vida, com base nas habilidades da BNCC, sem exigir adesão a nenhuma crença.") +
@@ -74,13 +80,8 @@
         }).join("") + "</tbody></table></div><p class=\"muted\">Linhas destacadas: anos com matriz detalhada neste portal (6º ao 9º).</p></section>";
     },
     "ensino-religioso/planejamento": function () {
-      var P = D.planejamento;
-      return crumbs([["Ensino Religioso", "#/ensino-religioso"], ["Planejamento anual"]]) + hero("Planejamento curricular de ensino · 2027", "Planejamento anual de Ensino Religioso", "Modelo institucional organizado em fundamentos curriculares e três etapas. Os campos são preenchidos pelo professor na área administrativa.") +
-        '<section><h2>Fundamentos curriculares</h2><dl class="fields">' + P.fundamentos.map(function (f) { return "<dt>" + esc(f) + '</dt><dd class="pending">A preencher</dd>'; }).join("") + "</dl></section>" +
-        P.etapas.map(function (e, i) {
-          return '<section><h2>' + esc(e) + '</h2><div class="table-wrap" tabindex="0" role="region" aria-label="Quadro da ' + (i + 1) + 'ª etapa, role para os lados"><table class="plan"><thead><tr>' + P.colunas.map(function (c) { return '<th scope="col">' + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody><tr>" + P.colunas.map(function () { return '<td class="pending">—</td>'; }).join("") + "</tr></tbody></table></div></section>";
-        }).join("") +
-        '<aside class="note">O arquivo de planejamento 2027 recebido traz a estrutura do modelo, com os campos ainda em branco. Quando o conteúdo de cada etapa for enviado, ele entra aqui.</aside>';
+      return crumbs([["Ensino Religioso", "#/ensino-religioso"], ["Planejamento anual"]]) + hero("Planejamento curricular de ensino · 2027", "Planejamento anual de Ensino Religioso", "Modelo institucional organizado em fundamentos curriculares e três etapas.") + planHTML(D.plano) +
+        (D.plano ? "" : '<aside class="note">Os campos deste planejamento ainda serão preenchidos pelo professor.</aside>');
     },
     "ensino-religioso/unidade": function () {
       return crumbs([["Ensino Religioso", "#/ensino-religioso"], ["Estrutura da unidade"]]) + hero("Modelo didático", "Estrutura de cada unidade", "Itens que toda unidade de Ensino Religioso deve conter.") + '<section class="cols">' + ol(D.erUnidade) + "</section>" + ppiBlock();
@@ -96,17 +97,20 @@
     "banco-de-questoes": function () {
       var sel = function (id, label, opts) { return '<label>' + esc(label) + '<select id="' + id + '"><option value="">Todos</option>' + opts.map(function (o) { return "<option>" + esc(o) + "</option>"; }).join("") + "</select></label>"; };
       return crumbs([["Banco de questões"]]) + hero("ENEM e vestibulares", "Banco de questões", "Questões oficiais referenciadas, autorais, adaptadas e comentadas, com fonte, gabarito conferido e habilidade BNCC.") +
-        '<form class="filters" aria-label="Filtros">' + sel("f-exame", "Exame", ["ENEM", "UFMG", "UNICAMP", "FUVEST", "UNESP", "PUC", "Autoral"]) + sel("f-comp", "Componente", ["Filosofia", "Sociologia", "Ensino Religioso", "Interdisciplinar"]) + sel("f-dif", "Dificuldade", ["Introdutória", "Intermediária", "Avançada"]) + sel("f-fmt", "Formato", ["Múltipla escolha", "Resposta aberta", "Análise de texto", "Imagem", "Gráfico", "Charge", "Estudo de caso"]) + "</form>" +
+        '<form class="filters" aria-label="Filtros">' + sel("f-exame", "Exame", ["ENEM", "UFMG", "UNICAMP", "FUVEST", "UNESP", "PUC", "Autoral"]) + sel("f-comp", "Componente", D.componentes) + sel("f-dif", "Dificuldade", D.dificuldades) + sel("f-fmt", "Formato", D.formatos) + "</form>" +
         '<div id="q-list">' + questionList() + "</div>" +
         "<section><h2>Modos de estudo previstos</h2>" + ul(["Treino por tema", "Treino por habilidade", "Lista personalizada", "Simulado cronometrado ou sem tempo", "Revisão de erros e questões favoritas", "Relatório de desempenho por assunto", "Exportação para PDF"]) + "</section>";
     },
     "biblioteca": function () {
-      return crumbs([["Biblioteca"]]) + hero("Recursos", "Biblioteca de recursos") + '<div class="grid">' + ["Imagens e infográficos", "Mapas mentais", "Vídeos e podcasts", "Textos e fontes", "Materiais para impressão"].map(function (t) { return '<div class="card static"><h3>' + esc(t) + "</h3><p class=\"muted\">Nenhum recurso publicado ainda.</p></div>"; }).join("") + "</div>" +
+      return crumbs([["Biblioteca"]]) + hero("Recursos", "Biblioteca de recursos") + D.categorias.map(function (t) {
+        var rs = (D.recursos || []).filter(function (x) { return x.categoria === t; });
+        return "<section><h2>" + esc(t) + "</h2>" + (rs.length ? '<div class="grid">' + rs.map(resourceCard).join("") + "</div>" : '<p class="muted">Nenhum recurso publicado ainda.</p>') + "</section>";
+      }).join("") +
         '<aside class="note">Cada recurso registra autor, fonte, licença, data e texto alternativo. Só entram imagens originais, licenciadas ou autorizadas.</aside>';
     },
     "admin": function () {
-      return crumbs([["Área administrativa"]]) + hero("Acesso restrito", "Área administrativa", "Crie, revise, publique e arquive capítulos, atividades e questões pelo navegador.") + '<div id="admin-root"></div>' +
-        "<section><h2>Fluxo editorial</h2><p class=\"flow\">Rascunho → Em revisão → Publicado → Arquivado</p><p class=\"muted\">Editores criam e enviam para revisão; revisores e administradores publicam. Toda alteração fica no histórico com autor e data.</p></section>";
+      return crumbs([["Área administrativa"]]) + hero("Acesso restrito", "Área administrativa", "Crie, revise, publique e arquive os conteúdos do portal pelo navegador.") + '<div id="admin-root"></div>' +
+        "<section><h2>Fluxo editorial</h2><p class=\"flow\">Rascunho → Em revisão → Aprovado → Publicado → Arquivado</p><p class=\"muted\">Editores criam e enviam para revisão; revisores e administradores publicam. Toda alteração fica no histórico com autor e data.</p></section>";
     },
     "atividades": function (q, c) {
       var names = { fil: "Filosofia", soc: "Sociologia", er: "Ensino Religioso" }, A = D.atividades || {}, total = 0;
@@ -128,13 +132,36 @@
       q = (q || "").trim();
       var t = norm(q), res = t.length < 2 ? [] : index.filter(function (i) { return norm(i[0] + " " + i[1]).indexOf(t) > -1; });
       return crumbs([["Busca"]]) + hero("Busca", q ? "Resultados para “" + q + "”" : "Buscar no portal") + searchForm(q) +
-        (q.length < 2 ? empty("Digite pelo menos 2 caracteres.") : res.length ? '<p class="muted" role="status">' + res.length + " resultado(s)</p><ul class=\"results\">" + res.slice(0, 80).map(function (r) { return '<li><a href="' + r[2] + '"><span class="kicker">' + esc(r[0]) + "</span>" + esc(r[1].length > 220 ? r[1].slice(0, 220) + "…" : r[1]) + "</a></li>"; }).join("") + "</ul>" : empty("Nada encontrado. Tente outro termo ou um código como EF07ER05."));
-    }
+        (q.length < 2 ? empty("Digite pelo menos 2 caracteres.") : res.length ? '<p class="muted" role="status">' + res.length + " resultado(s)" + (res.length > 80 ? ", mostrando os 80 primeiros" : "") + "</p><ul class=\"results\">" + res.slice(0, 80).map(function (r) { return '<li><a href="' + r[2] + '"><span class="kicker">' + esc(r[0]) + "</span>" + esc(r[1].length > 220 ? r[1].slice(0, 220) + "…" : r[1]) + "</a></li>"; }).join("") + "</ul>" : empty("Nada encontrado. Tente outro termo ou um código como EF07ER05."));
+    },
+    "termos": function () { return legal("termos"); },
+    "privacidade": function () { return legal("privacidade"); }
   };
+  function legal(k) {
+    var d = window.PORTAL_LEGAL[k], contato = (D.config || {}).contato;
+    return crumbs([[d.titulo]]) + hero("Versão de " + window.PORTAL_LEGAL.data, d.titulo, d.resumo) + '<div class="legal">' + d.secoes.map(function (x, i) {
+      return "<section><h2>" + (i + 1) + ". " + esc(x[0]) + "</h2>" + x.slice(1).map(function (p) { return Array.isArray(p) ? ul(p) : "<p>" + esc(p) + "</p>"; }).join("") + "</section>";
+    }).join("") + "<section><h2>" + (d.secoes.length + 1) + ". Contato</h2><p>" + (contato ? 'Dúvidas, pedidos sobre dados pessoais e avisos de direitos autorais: <a href="mailto:' + esc(contato) + '">' + esc(contato) + "</a>." : "Dúvidas, pedidos sobre dados pessoais e avisos de direitos autorais podem ser feitos diretamente ao professor Fernando, na escola.") + "</p></section></div>";
+  }
+  function planHTML(v) {
+    var P = D.planejamento, val = function (tag, x, vazio) { return x ? "<" + tag + ' class="pre">' + esc(x) + "</" + tag + ">" : "<" + tag + ' class="pending">' + vazio + "</" + tag + ">"; };
+    v = v || {};
+    return '<section><h2>Fundamentos curriculares</h2><dl class="fields">' + P.fundamentos.map(function (f, i) { return "<dt>" + esc(f) + "</dt>" + val("dd", (v.fundamentos || [])[i], "A preencher"); }).join("") + "</dl></section>" +
+      P.etapas.map(function (e, i) {
+        return "<section><h2>" + esc(e) + '</h2><div class="table-wrap" tabindex="0" role="region" aria-label="Quadro da ' + (i + 1) + 'ª etapa, role para os lados"><table class="plan"><thead><tr>' + P.colunas.map(function (c) { return '<th scope="col">' + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody><tr>" + P.colunas.map(function (c, j) { return val("td", ((v.etapas || [])[i] || [])[j], "—"); }).join("") + "</tr></tbody></table></div></section>";
+      }).join("");
+  }
+  function resourceCard(x) {
+    var href = x.arquivo ? D.arquivos + x.arquivo.split("/").map(encodeURIComponent).join("/") : /^https:\/\//.test(x.url || "") ? x.url : "";
+    var img = x.arquivo && /\.(png|jpe?g|webp)$/i.test(x.arquivo);
+    return '<article class="card static act">' + (img ? '<img class="thumb" loading="lazy" src="' + esc(href) + '" alt="' + esc(x.alt || x.titulo) + '">' : "") + "<h3>" + esc(x.titulo) + "</h3>" + (x.descricao ? "<p>" + esc(x.descricao) + "</p>" : "") +
+      '<p class="src">' + esc(x.autor) + " · " + esc(x.fonte) + " · " + esc(x.licenca) + "</p>" + (href ? '<p><a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">Abrir recurso<span class="sr">: ' + esc(x.titulo) + " (nova aba)</span></a></p>" : "") + "</article>";
+  }
 
   function topic(k, n, i, title, back, backLabel, kicker, codesStr) {
     var x = ((D.top || {})[k + n] || [])[i];
     if (!x) return null;
+    if (!codesStr) codesStr = (x.t.join(" ").match(/EF\d\dER\d\d/g) || []).filter(function (c, j, a) { return a.indexOf(c) === j; }).join(" ");
     var list = k === "er" ? D.er[n].conteudos : D[k][n][1], base = back + "/", parts = backLabel.split(" · ");
     var imgs = ((D.img || {})[k + n] || [])[i] || [];
     var fig = function (t, cls) { return '<figure class="fig ' + cls + '" data-wiki="' + esc(t) + '"><div class="ph" aria-hidden="true"></div><figcaption>' + esc(t) + "</figcaption></figure>"; };
@@ -145,19 +172,27 @@
     return crumbs([[parts[0], back.replace(/\/\d$/, "")], [parts[1], back], [title]]) +
       '<article class="book"><header class="chapter"><span class="ch-kicker">' + esc(kicker) + '</span><span class="ch-num">Capítulo ' + (i + 1) + '</span><h1>' + esc(title) + '</h1><div class="ornament" aria-hidden="true">❦</div>' + (codesStr ? '<p class="bncc-note"><b>Habilidades BNCC:</b> ' + codesStr.split(" ").map(function (c) { return "<code>" + esc(c) + "</code>"; }).join(" ") + "</p>" : "") + "</header>" +
       (imgs[0] ? fig(imgs[0], "lead") : "") + '<div class="book-text">' + body + "</div>" +
-      '<aside class="side glossary"><h2>Glossário</h2><dl>' + x.c.map(function (c) { var q = c.split(/: | — /); return "<dt>" + esc(q[0]) + "</dt>" + (q[1] ? "<dd>" + esc(q.slice(1).join(": ")) + "</dd>" : ""); }).join("") + "</dl></aside>" +
+      '<aside class="side glossary"><h2>Glossário</h2><dl>' + x.c.map(function (c) { var q = c.split(/: | — /); if (!q[1] && own(D.glossario, c)) q[1] = D.glossario[c]; return "<dt>" + esc(q[0]) + "</dt>" + (q[1] ? "<dd>" + esc(q.slice(1).join(": ")) + "</dd>" : ""); }).join("") + "</dl></aside>" +
       '<aside class="side review"><h2>Revise o capítulo</h2>' + ol(x.r) + "</aside>" +
       '<section class="refs"><h2>Para saber mais</h2>' + ul(x.f) + '<p class="credit">Imagens: Wikimedia Commons, com licenças livres indicadas na página de cada arquivo.</p></section>' +
       '<footer class="page-foot"><span>' + esc(parts[0]) + " · " + esc(parts[1]) + '</span><span class="pg">' + (i + 1) + " / " + list.length + "</span></footer></article>" +
       '<nav class="pager" aria-label="Outros capítulos">' + (i > 0 ? '<a href="#' + base.slice(1) + i + '">← ' + esc(list[i - 1]) + "</a>" : '<a href="' + back + '">← ' + esc(parts[1]) + "</a>") + (i + 1 < list.length ? '<a href="#' + base.slice(1) + (i + 2) + '">' + esc(list[i + 1]) + " →</a>" : '<a href="' + back + '">Voltar ao sumário →</a>') + "</nav>";
   }
   // Busca no navegador a imagem livre de cada artigo da Wikipédia indicado; sem resposta, a figura some.
-  function loadImages() {
-    var figs = [].slice.call(main.querySelectorAll("figure[data-wiki]"));
+  function loadImages(root) {
+    var figs = [].slice.call((root || main).querySelectorAll("figure[data-wiki]"));
+    if (!figs.length) return;
+    var drop = function (f) { f.parentNode && f.parentNode.removeChild(f); };
+    var fill = function (f, i) {
+      var t = f.getAttribute("data-wiki"), img = new Image();
+      img.alt = i.t; img.loading = "lazy"; img.decoding = "async"; img.referrerPolicy = "no-referrer"; img.onerror = function () { drop(f); }; img.src = i.s;
+      f.replaceChild(img, f.querySelector(".ph"));
+      f.querySelector("figcaption").innerHTML = esc(i.t) + ' <a class="lic" href="https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(i.f) + '" target="_blank" rel="noopener">' + esc([i.a, i.l].filter(Boolean).join(", ") || "Wikimedia Commons") + "</a>";
+    };
+    figs = figs.filter(function (f) { var t = f.getAttribute("data-wiki"); if (!own(D.imgInfo || {}, t)) return true; fill(f, D.imgInfo[t]); });
     if (!figs.length) return;
     var titles = figs.map(function (f) { return f.getAttribute("data-wiki"); });
     var url = "https://pt.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&piprop=thumbnail%7Cname&pithumbsize=640&pilicense=free&titles=" + encodeURIComponent(titles.join("|"));
-    var drop = function (f) { f.parentNode && f.parentNode.removeChild(f); };
     fetch(url).then(function (r) { if (!r.ok) throw r.status; return r.json(); }).then(function (d) {
       var q = d.query || {}, map = {};
       (q.normalized || []).concat(q.redirects || []).forEach(function (m) { map[m.from] = m.to; });
@@ -166,29 +201,25 @@
       figs.forEach(function (f) {
         var t = f.getAttribute("data-wiki"), pg = pages[map[map[t]] || map[t] || t];
         if (!pg || !pg.thumbnail) return drop(f);
-        var img = new Image();
-        img.alt = t; img.loading = "lazy"; img.decoding = "async"; img.src = pg.thumbnail.source;
-        img.onerror = function () { drop(f); };
-        var ph = f.querySelector(".ph"); ph.parentNode.replaceChild(img, ph);
-        var cap = f.querySelector("figcaption");
-        cap.innerHTML = esc(pg.title) + ' <a class="lic" href="https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(pg.pageimage) + '" target="_blank" rel="noopener">Wikimedia Commons</a>';
+        fill(f, { t: pg.title, s: pg.thumbnail.source, f: pg.pageimage });
       });
     }).catch(function () { figs.forEach(drop); });
   }
+  function questionCard(q) {
+    return '<article class="card static q"><span class="kicker">' + esc([q.componente, q.exame, q.ano, q.dificuldade, q.formato].filter(Boolean).join(" · ")) + '</span><p class="pre">' + esc(q.enunciado) + "</p>" +
+      (q.alternativas && q.alternativas.length ? '<ol type="A">' + q.alternativas.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + "</ol>" : "") +
+      "<details><summary>Ver gabarito e resolução</summary>" + (q.gabarito ? "<p><b>Gabarito: " + esc(q.gabarito) + "</b></p>" : "") + (q.explicacao ? '<p class="pre">' + esc(q.explicacao) + "</p>" : "") + (q.habilidade ? "<p><code>" + esc(q.habilidade) + "</code></p>" : "") + '<p class="src">Fonte: ' + esc(q.fonte || "—") + " · " + esc(q.licenca || "") + "</p></details></article>";
+  }
   function questionList(f) {
     f = f || {};
-    var qs = (D.questoes || []).filter(function (q) { return (!f.exame || (q.exame || "").toUpperCase() === f.exame.toUpperCase()) && (!f.comp || q.componente === f.comp) && (!f.dif || q.dificuldade === f.dif); });
+    var qs = (D.questoes || []).filter(function (q) { return (!f.exame || (q.exame || "").toUpperCase().indexOf(f.exame.toUpperCase()) === 0) && (!f.comp || q.componente === f.comp) && (!f.dif || q.dificuldade === f.dif) && (!f.fmt || q.formato === f.fmt); });
     if (!qs.length) return empty((D.questoes || []).length ? "Nenhuma questão com esses filtros." : "Nenhuma questão publicada ainda. Toda questão passa por conferência de gabarito, fonte e licença antes de aparecer aqui.");
-    return '<p class="muted" role="status">' + qs.length + " questão(ões)</p>" + qs.map(function (q, n) {
-      return '<article class="card static q"><span class="kicker">' + esc([q.componente, q.exame, q.ano, q.dificuldade].filter(Boolean).join(" · ")) + "</span><p>" + esc(q.enunciado) + "</p>" +
-        (q.alternativas && q.alternativas.length ? '<ol type="A">' + q.alternativas.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + "</ol>" : "") +
-        "<details><summary>Ver gabarito e resolução</summary>" + (q.gabarito ? "<p><b>Gabarito: " + esc(q.gabarito) + "</b></p>" : "") + (q.explicacao ? "<p>" + esc(q.explicacao) + "</p>" : "") + (q.habilidade ? "<p><code>" + esc(q.habilidade) + "</code></p>" : "") + '<p class="src">Fonte: ' + esc(q.fonte || "—") + " · " + esc(q.licenca || "") + "</p></details></article>";
-    }).join("");
+    return '<p class="muted" role="status">' + qs.length + " questão(ões)</p>" + qs.map(questionCard).join("");
   }
   document.addEventListener("change", function (e) {
     if (!e.target.closest || !e.target.closest(".filters")) return;
     var v = function (id) { var el = document.getElementById(id); return el ? el.value : ""; };
-    var box = document.getElementById("q-list"); if (box) box.innerHTML = questionList({ exame: v("f-exame"), comp: v("f-comp"), dif: v("f-dif") });
+    var box = document.getElementById("q-list"); if (box) box.innerHTML = questionList({ exame: v("f-exame"), comp: v("f-comp"), dif: v("f-dif"), fmt: v("f-fmt") });
   });
   function ppiBlock() {
     return '<section><h2>Paradigma Pedagógico Inaciano</h2><ol class="ppi">' + D.ppi.map(function (p) { return "<li><h3>" + esc(p[0]) + "</h3><p>" + esc(p[1]) + "</p></li>"; }).join("") + "</ol></section>";
@@ -215,11 +246,12 @@
       '<nav class="pager" aria-label="Outros anos">' + (D.er[a - 1] ? '<a href="#/ensino-religioso/' + (a - 1) + '">← ' + (a - 1) + "º ano</a>" : "<span></span>") + (D.er[a + 1] ? '<a href="#/ensino-religioso/' + (a + 1) + '">' + (a + 1) + "º ano →</a>" : "") + "</nav>";
   }
 
-  function render() {
+  function render(keep) {
+    keep = keep === true;
     var h = location.hash.replace(/^#\/?/, ""), qi = h.indexOf("?"), path = (qi > -1 ? h.slice(0, qi) : h).replace(/\/$/, ""), q = "";
     if (qi > -1) { q = new URLSearchParams(h.slice(qi + 1)).get("q") || ""; }
     var m, html = null;
-    if (pages[path]) html = pages[path](q, qi > -1 ? new URLSearchParams(h.slice(qi + 1)).get("c") || "" : "");
+    if (own(pages, path)) html = pages[path](q, qi > -1 ? new URLSearchParams(h.slice(qi + 1)).get("c") || "" : "");
     else if ((m = path.match(/^ensino-religioso\/(\d)$/))) html = erYear(+m[1]);
     else if ((m = path.match(/^(filosofia|sociologia)\/(\d)$/))) html = serie(m[1] === "filosofia" ? "fil" : "soc", m[1] === "filosofia" ? "Filosofia" : "Sociologia", m[2]);
     else if ((m = path.match(/^ensino-religioso\/(\d)\/(\d+)$/)) && D.er[m[1]]) html = topic("er", m[1], +m[2] - 1, D.er[m[1]].conteudos[+m[2] - 1] || "", "#/ensino-religioso/" + m[1], "Ensino Religioso · " + m[1] + "º ano", "Ensino Religioso · " + m[1] + "º ano", "");
@@ -232,13 +264,11 @@
       var on = path && a.getAttribute("href").slice(2) === path.split("/")[0];
       if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    document.body.classList.remove("nav-open");
-    btn.setAttribute("aria-expanded", "false");
-    window.scrollTo(0, 0);
-    if (render.started) main.focus({ preventScroll: true });
+    if (!keep) { document.body.classList.remove("nav-open"); btn.setAttribute("aria-expanded", "false"); window.scrollTo(0, 0); }
+    if (render.started && !keep) main.focus({ preventScroll: true });
     render.started = true;
     loadImages();
-    if (path === "admin" && window.PortalAdmin) window.PortalAdmin.mount();
+    if (path === "admin") openAdmin();
   }
 
   document.addEventListener("submit", function (e) {
@@ -253,6 +283,60 @@
     var open = document.body.classList.toggle("nav-open");
     btn.setAttribute("aria-expanded", String(open));
   });
+  // O painel e a biblioteca do Supabase só são baixados por quem abre a área administrativa.
+  function openAdmin() {
+    if (window.PortalAdmin) return window.PortalAdmin.mount();
+    if (openAdmin.loading) return;
+    openAdmin.loading = true;
+    var load = function (src, next) { var s = document.createElement("script"); s.src = src; s.onload = next; s.onerror = function () { openAdmin.loading = false; var r = document.getElementById("admin-root"); if (r) r.innerHTML = empty("Não foi possível abrir o painel. Recarregue a página."); }; document.head.appendChild(s); };
+    load("assets/vendor/supabase.js", function () { load("assets/admin.js", function () { window.PortalAdmin.mount(); }); });
+  }
+
+  // Aplica ao site o que foi publicado no painel; sem resposta, segue o conteúdo original.
+  var original = JSON.stringify({ top: D.top, img: D.img, atividades: D.atividades });
+  function applyPublished(rows) {
+    var o = JSON.parse(original);
+    D.top = o.top; D.img = o.img; D.atividades = o.atividades; D.questoes = []; D.recursos = []; D.plano = null; D.config = {};
+    rows.forEach(function (r) {
+      var p = r.id.split(":"), d = r.publicado;
+      if (!d) return;
+      if (r.tipo === "topico" && own(D.top, p[1]) && D.top[p[1]][+p[2]]) { D.top[p[1]][+p[2]] = { t: d.t || [], c: d.c || [], r: d.r || [], f: d.f || [] }; if (d.imgs && D.img[p[1]]) D.img[p[1]][+p[2]] = d.imgs; }
+      else if (r.tipo === "atividades" && own(D.atividades, p[1])) D.atividades[p[1]] = d.itens || [];
+      else if (r.tipo === "planejamento") D.plano = d;
+      else if (r.tipo === "questao") D.questoes.push(d);
+      else if (r.tipo === "recurso") D.recursos.push(d);
+      else if (r.tipo === "config") D.config = d;
+    });
+    buildIndex();
+  }
+  function refresh() {
+    var C = window.PORTAL_CFG || {};
+    if (!C.url) return Promise.resolve();
+    var all = [], page = function (from) {
+      return fetch(C.url + "/rest/v1/portal_conteudos?select=id,tipo,publicado&order=id&offset=" + from + "&limit=1000", { headers: { apikey: C.key } }).then(function (r) { if (!r.ok) throw r.status; return r.json(); }).then(function (d) { all = all.concat(d); return d.length === 1000 ? page(from + 1000) : all; });
+    };
+    return page(0).then(applyPublished).catch(function () { /* mantém o conteúdo original */ });
+  }
+
+  // Pré-visualização usada pelo painel.
+  function preview(tipo, id, d) {
+    var p = id.split(":"), html;
+    if (tipo === "questao") return questionCard(d);
+    if (tipo === "recurso") return resourceCard(d);
+    if (tipo === "planejamento") return planHTML(d);
+    var bag = tipo === "topico" ? D.top : D.atividades, key = p[1], old = bag[key], oldImg = D.img[key];
+    if (tipo === "atividades") { bag[key] = d.itens; html = acts(key); bag[key] = old; return html; }
+    var c = key.replace(/\d/g, ""), n = key.replace(/\D/g, ""), i = +p[2], nome = { fil: "Filosofia", soc: "Sociologia", er: "Ensino Religioso" }[c], rot = nome + " · " + n + (c === "er" ? "º ano" : "ª série");
+    bag[key] = old.slice(); bag[key][i] = d; D.img[key] = (oldImg || []).slice(); D.img[key][i] = d.imgs || [];
+    html = topic(c, n, i, c === "er" ? D.er[n].conteudos[i] : D[c][n][1][i], "#/", rot, rot, c === "er" ? "" : D[c + "Info"][n][i][1]);
+    bag[key] = old; D.img[key] = oldImg;
+    return html.slice(html.indexOf("<article"), html.lastIndexOf("</article>") + 10);
+  }
+  window.PortalApp = { refresh: refresh, preview: preview, loadImages: loadImages, esc: esc };
+
+  D.arquivos = (window.PORTAL_CFG || {}).url + "/storage/v1/object/public/portal-biblioteca/";
+  buildIndex();
   window.addEventListener("hashchange", render);
   render();
+  refresh().then(function () { if (!/^#\/admin/.test(location.hash) && !/^(INPUT|SELECT)$/.test((document.activeElement || {}).tagName)) render(true); });
 })();

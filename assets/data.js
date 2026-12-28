@@ -55,3 +55,9 @@ window.PORTAL = {
   paus:["Buscar Deus por meio dos Exercícios Espirituais e do discernimento","Caminhar com pessoas em situação de pobreza, vulnerabilidade e exclusão","Acompanhar os jovens na criação de um futuro esperançoso","Colaborar no cuidado da Casa Comum"],
   referenciais:["Formação integral: dimensões cognitiva, socioafetiva e espiritual-religiosa","Magis: maior qualidade, profundidade e serviço","Cura personalis: cuidado, acolhimento e acompanhamento","Discernimento","Amor e serviço","Justiça socioambiental e cuidado com a Casa Comum","Cidadania global","Educação para a reconciliação, a paz e o bem comum","Pessoas competentes, conscientes, compassivas, criativas e comprometidas"]
 };
+
+// Listas usadas no site e no painel.
+window.PORTAL.componentes = ["Filosofia", "Sociologia", "Ensino Religioso", "Interdisciplinar"];
+window.PORTAL.dificuldades = ["Introdutória", "Intermediária", "Avançada"];
+window.PORTAL.formatos = ["Múltipla escolha", "Resposta aberta", "Análise de texto", "Imagem", "Gráfico", "Charge", "Estudo de caso"];
+window.PORTAL.categorias = ["Imagens e infográficos", "Mapas mentais", "Vídeos e podcasts", "Textos e fontes", "Materiais para impressão"];

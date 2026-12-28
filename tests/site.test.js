@@ -3,10 +3,17 @@ const { chromium } = require("playwright"), http = require("http"), fs = require
 const root = path.join(__dirname, ".."), errs = [], fail = (m) => errs.push(m);
 const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
 const PIX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+// Mesmos cabeçalhos de segurança da produção (sem forçar https, que não existe no teste local).
+const seg = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(root, "vercel.json"))).headers[0].headers.map((h) => [h.key, h.value.replace("; upgrade-insecure-requests", "")]));
+const PUBLICADO = [
+  { id: "top:fil1:0", tipo: "topico", publicado: { t: ["Texto publicado zebrafish."], c: [], r: [], f: [], imgs: [] } },
+  { id: "questao:1", tipo: "questao", publicado: { enunciado: "<img src=x onerror='window.xss=1'> Enunciado?", alternativas: ["a", "b"], gabarito: "B", componente: "Filosofia", formato: "Charge", dificuldade: "Avançada", exame: "ENEM", fonte: "f", licenca: "l" } },
+  { id: "recurso:1", tipo: "recurso", publicado: { titulo: "Recurso ruim", categoria: "Textos e fontes", autor: "a", fonte: "f", licenca: "l", url: "javascript:alert(1)" } }
+];
 (async () => {
   const srv = http.createServer((q, r) => {
     const f = path.join(root, q.url.split("?")[0] === "/" ? "index.html" : q.url.split("?")[0]);
-    fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { "content-type": mime[path.extname(f)] || "text/plain" }); r.end(b); });
+    fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { ...seg, "content-type": mime[path.extname(f)] || "text/plain" }); r.end(b); });
   });
   await new Promise((ok) => srv.listen(0, ok));
   const base = process.argv[2] || `http://localhost:${srv.address().port}/`;
@@ -22,6 +29,9 @@ const PIX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       return rt.fulfill({ json: { query: { pages } }, headers: { "access-control-allow-origin": "*" } });
     });
     await page.route("https://upload.wikimedia.org/**", (rt) => mode === "ok" ? rt.fulfill({ body: PIX, contentType: "image/png" }) : rt.abort());
+    page.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) fail(`${name} ${where}: ${m.text()}`); });
+    let publicado = [];
+    await page.route("https://*.supabase.co/**", (rt) => rt.fulfill({ json: publicado, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" } }));
     const go = async (h) => { where = h; await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(25); };
     await page.goto(base);
     const seen = new Set(["#/"]), queue = ["#/"]; let chapters = 0;
@@ -29,7 +39,7 @@ const PIX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       const h = queue.shift(); await go(h);
       const s = await page.evaluate(() => {
         const ids = [...document.querySelectorAll("[id]")].map((e) => e.id);
-        return { links: [...document.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute("href")).filter((x) => x.startsWith("#/")), h1: document.querySelectorAll("h1").length, title: document.querySelector("h1")?.textContent, dup: ids.filter((x, i) => ids.indexOf(x) !== i), noalt: document.querySelectorAll("img:not([alt])").length, over: document.documentElement.scrollWidth - innerWidth, book: !!document.querySelector(".book"), undef: /undefined|\[object/.test(document.body.innerText) };
+        return { links: [...document.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute("href")).filter((x) => x.startsWith("#/")), h1: document.querySelectorAll("h1").length, title: document.querySelector("h1")?.textContent, dup: ids.filter((x, i) => ids.indexOf(x) !== i), noalt: document.querySelectorAll("img:not([alt])").length, over: document.documentElement.scrollWidth - innerWidth, book: !!document.querySelector(".book"), rodape: document.querySelectorAll('.foot a[href="#/termos"], .foot a[href="#/privacidade"]').length === 2 && /Site criado pelo professor Fernando/.test(document.querySelector(".foot").textContent), glos: [...document.querySelectorAll(".glossary dt")].filter((d) => !d.nextElementSibling || d.nextElementSibling.tagName !== "DD").length, undef: /undefined|\[object/.test(document.body.innerText) };
       });
       if (s.h1 !== 1) fail(`${name} ${h}: ${s.h1} H1`);
       if (s.title === "Página não encontrada") fail(`${name} ${h}: link quebrado`);
@@ -37,6 +47,8 @@ const PIX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       if (s.noalt) fail(`${name} ${h}: imagem sem alt`);
       if (s.over > 0) fail(`${name} ${h}: rolagem horizontal ${s.over}px`);
       if (s.undef) fail(`${name} ${h}: texto indefinido na tela`);
+      if (!s.rodape) fail(`${name} ${h}: rodapé incompleto`);
+      if (s.glos) fail(`${name} ${h}: glossário sem definição`);
       if (s.book) chapters++;
       s.links.forEach((l) => { if (!seen.has(l)) { seen.add(l); queue.push(l); } });
     }
@@ -46,10 +58,17 @@ const PIX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     await go("#/busca?q=etica"); const a = await count(".results li"); await go("#/busca?q=%C3%A9tica"); if (!a || a !== await count(".results li")) fail("busca sem acento");
     await go("#/busca?q=" + encodeURIComponent('<img src=x onerror="window.xss=1">')); await page.waitForTimeout(100); if (await page.evaluate(() => window.xss)) fail("XSS na busca");
     await go("#/nao-existe"); if ((await page.locator("h1").textContent()) !== "Página não encontrada") fail("404");
+    for (const x of ["constructor", "toString", "__proto__", "filosofia/constructor/1", "ensino-religioso/__proto__"]) { await go("#/" + x); if ((await page.locator("h1").textContent()) !== "Página não encontrada") fail("404 em " + x); }
     await go("#/atividades"); if (await count(".act") !== 30) fail("30 atividades");
     await go("#/filosofia/1/4"); await page.waitForTimeout(200); if (await count(".fig img") !== 3) fail(`${name}: imagens do capítulo`);
     mode = "falha"; await go("#/filosofia/1/3"); await page.evaluate(() => document.querySelectorAll("img").forEach((i) => { i.loading = "eager"; })); await page.waitForTimeout(300);
     if (await count("figure")) fail(`${name}: figura não sumiu quando a imagem falhou`);
+    publicado = PUBLICADO; await page.goto(base + "?2#/filosofia/1/1"); await page.reload(); await page.waitForTimeout(300);
+    if (!(await page.locator(".book").textContent()).includes("zebrafish")) fail("conteúdo publicado não apareceu");
+    await go("#/busca?q=zebrafish"); if (!(await count(".results li"))) fail("busca não acha conteúdo publicado");
+    await go("#/banco-de-questoes"); if (await count(".q") !== 1) fail("questão publicada"); await page.selectOption("#f-fmt", "Gráfico"); if (await count(".q")) fail("filtro de formato");
+    await go("#/biblioteca"); if (await count('main a[href^="javascript"]') || !(await page.locator("main").textContent()).includes("Recurso ruim")) fail("link inseguro na biblioteca");
+    if (await page.evaluate(() => window.xss)) fail("XSS em conteúdo publicado");
     if (width === 375) { await page.click(".menu-btn"); if (!(await page.locator("#nav a").first().isVisible())) fail("menu do celular"); }
     console.log(`${name}: ${seen.size} páginas, ${chapters} capítulos`);
   }
