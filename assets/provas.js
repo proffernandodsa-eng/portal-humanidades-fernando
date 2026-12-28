@@ -194,9 +194,9 @@ window.PortalProvas = function (H) {
       if (m.cabecalho === "Quadro completo") return gerar(m, Object.assign(dados, { regras }), { corpo }, p.titulo);
       return gerar(m, dados, { inicio: titulo(p.titulo, M).concat(inst.length ? { stack: [{ text: "Instruções", bold: true }].concat(inst), margin: [0, 0, 0, 12] } : []), corpo }, p.titulo);
     }
-    const quest = p.blocos.filter(numerado), linhasT = [["Questão", "Resposta", "Valor", "Origem"].map((t) => ({ text: t, bold: true }))];
-    quest.forEach((b, i) => { const q = b.q || {}; linhasT.push([String(i + 1), q.gabarito || "Aberta", num(b.pontos) ? br(num(b.pontos)) : "—", b.t === "questao" ? [q.exame, q.ano].filter(Boolean).join(" ") || "—" : "Elaboração do professor"]); });
-    corpo.push({ table: { headerRows: 1, widths: ["auto", "auto", "auto", "*"], body: linhasT }, layout: "lightHorizontalLines", fontSize: Math.min(M.tam, 12), lineHeight: 1.1, margin: [0, 0, 0, 14] });
+    const quest = p.blocos.filter(numerado), linhasT = [["Questão", "Resposta", "Valor", "Origem", "Conteúdo"].map((t) => ({ text: t, bold: true }))];
+    quest.forEach((b, i) => { const q = b.q || {}; linhasT.push([String(i + 1), q.gabarito || "Aberta", num(b.pontos) ? br(num(b.pontos)) : "—", b.t === "questao" ? [q.exame, q.ano].filter(Boolean).join(" ") || "—" : b.cap ? "Revise o capítulo" : "Elaboração do professor", nomeConteudo(b.cap || q.capitulo) || "—"]); });
+    corpo.push({ table: { headerRows: 1, widths: ["auto", "auto", "auto", "auto", "*"], body: linhasT }, layout: "lightHorizontalLines", fontSize: Math.min(M.tam, 12), lineHeight: 1.1, margin: [0, 0, 0, 14] });
     quest.forEach((b, i) => {
       const q = b.q || {}, ex = b.t === "questao" ? q.explicacao : b.resposta; if (!ex && !q.fonte) return;
       corpo.push({ text: "Questão " + (i + 1) + (q.gabarito ? " · " + q.gabarito : ""), bold: true, margin: [0, 6, 0, 2], headlineLevel: 1 }, ...texto(ex, M));
@@ -229,10 +229,75 @@ window.PortalProvas = function (H) {
   async function carregarBanco() {
     if (banco) return banco;
     const r = await sb.from("portal_conteudos").select("id,dados").eq("tipo", "questao").in("status", ["rascunho", "revisao", "aprovado", "publicado"]).order("id").limit(1000); if (r.error) throw r.error;
-    return (banco = r.data.map((x) => { const q = clone(x.dados); delete q.obs; return { id: x.id, rot: H.rotulo(x.id, q), sub: "", busca: (H.TOPICOS.find((t) => t[0] === q.capitulo) || [])[1] || "", corpo: q.enunciado, bloco: { t: "questao", id: x.id, q, pontos: "", linhas: "8" } }; }));
+    return (banco = r.data.map((x) => { const q = clone(x.dados); delete q.obs; return { id: x.id, cap: q.capitulo || "", comp: q.componente, rot: H.rotulo(x.id, q), sub: "", busca: (H.TOPICOS.find((t) => t[0] === q.capitulo) || [])[1] || "", corpo: q.enunciado, bloco: { t: "questao", id: x.id, q, pontos: "", linhas: "8" } }; }));
   }
   const acha = (x, ps) => { const s = x.norm || (x.norm = App.norm([x.rot, x.sub, x.busca, x.corpo].join(" "))); return ps.every((w) => s.includes(w)); };
   const verQuestao = (q) => '<p class="pre">' + esc(q.enunciado) + "</p>" + (q.imagem ? '<img class="q-img" loading="lazy" src="' + esc(D.arquivos + encodeURIComponent(q.imagem)) + '" alt="' + esc(q.imagemAlt) + '">' : "") + (q.alternativas || []).map((a, j) => "<p><b>" + "ABCDEFGH"[j] + ")</b> " + esc(a) + "</p>").join("") + "<p><b>Gabarito:</b> " + esc(q.gabarito || "resposta aberta") + "</p>";
+  // Filtro por série e conteúdo. Série = "fil1", "soc2", "er8"…; conteúdo = id do capítulo.
+  const SERIES = [...new Map(H.TOPICOS.map(([id, rot]) => [id.split(":")[1], rot.split(" · ").slice(0, 2)])).entries()];
+  const conteudos = (k) => H.TOPICOS.filter(([id]) => id.split(":")[1] === k).map(([id, rot]) => [id, rot.split(" · ").slice(2).join(" · ")]);
+  const nomeConteudo = (id) => ((H.TOPICOS.find((t) => t[0] === id) || [])[1] || "").replace(/^.*?\d+\. /, "");
+  const opSeries = (geral) => [...new Set(SERIES.map(([, r]) => r[0]))].map((c) => '<optgroup label="' + esc(c) + '">' + (geral ? '<option value="' + esc(c) + '">' + esc(c) + ": todas</option>" : "") + SERIES.filter(([, r]) => r[0] === c).map(([k, r]) => '<option value="' + k + '">' + esc(r.join(" · ")) + "</option>").join("") + "</optgroup>").join("");
+  const filtroSerie = (p) => '<label>Disciplina e série<select id="' + p + '-serie"><option value="">Todas</option>' + opSeries(true) + '</select></label><label>Conteúdo<select id="' + p + '-cont" disabled><option value="">Todos</option></select></label>';
+  function ligarSerie(p, mudou) {
+    const a = $(p + "-serie"), b = $(p + "-cont"); [a, b].forEach((x) => { x.oninput = (e) => e.stopPropagation(); });
+    a.onchange = () => { const cs = conteudos(a.value); b.innerHTML = '<option value="">Todos</option>' + cs.map(([id, t]) => '<option value="' + id + '">' + esc(t) + "</option>").join(""); b.disabled = !cs.length; mudou(); };
+    b.onchange = mudou;
+  }
+  const naSerie = (p) => { const s = val(p + "-serie"), c = val(p + "-cont"); return (x) => c ? x.cap === c : !s || x.comp === s || (x.cap || "").split(":")[1] === s; };
+  const embaralhar = (xs) => { const a = xs.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  // Tira n itens dos montes, um de cada conteúdo por vez, e devolve na ordem dos conteúdos.
+  function sortear(montes, n) {
+    const fila = embaralhar(montes.map((m, i) => ({ i, xs: embaralhar(m) }))), saiu = montes.map(() => []);
+    for (let deu = true; n > 0 && deu;) { deu = false; for (const f of fila) if (n > 0 && f.xs.length) { saiu[f.i].push(f.xs.pop()); n--; deu = true; } }
+    return saiu.flat();
+  }
+  const abertas = (cap) => { const q = cap.split(":"), x = (D.top[q[1]] || [])[+q[2]]; return ((x && x.r) || []).map((texto) => ({ t: "aberta", cap, titulo: "", texto, linhas: "6", pontos: "", resposta: "" })); };
+  function dividir(bs, total) { const qs = bs.filter(numerado), c = Math.floor(total * 100 / qs.length); qs.forEach((b, i) => { b.pontos = br((c + (i < Math.round(total * 100) - c * qs.length ? 1 : 0)) / 100); }); }
+
+  // Topo da aba Provas: escolhe série e conteúdos e o portal monta a prova.
+  async function gerador(box) {
+    const sec = document.createElement("section"); sec.className = "adm-card gerador"; sec.setAttribute("aria-labelledby", "g-t");
+    sec.innerHTML = '<h2 id="g-t">Gerar prova por série e conteúdo</h2><p class="muted">Carregando…</p>'; box.prepend(sec);
+    let xs; try { xs = await carregarBanco(); } catch (e) { sec.lastChild.textContent = "Não foi possível carregar as questões. Recarregue a página."; return; }
+    if (!sec.isConnected) return;
+    const provasDe = [...new Set(xs.map((x) => x.bloco.q.exame).filter(Boolean))].sort();
+    sec.innerHTML = '<h2 id="g-t">Gerar prova por série e conteúdo</h2><p class="muted">Escolha a série, marque os conteúdos e diga quantas questões quer. O portal sorteia e divide entre os conteúdos; depois você troca ou ajusta o que quiser. As perguntas abertas vêm do “Revise o capítulo”.</p><form id="g-form">' +
+      '<div class="adm-grid"><label>Disciplina e série<select id="g-serie"><option value="">Escolha…</option>' + opSeries() + '</select></label><label>Matriz (cabeçalho e formatação)<select id="g-mat">' + MS.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.dados.nome) + "</option>").join("") + '<option value="">Normas ABNT, sem cabeçalho de escola</option></select></label><label>Vestibular<select id="g-exame"><option value="">Todos</option>' + provasDe.map((v) => "<option>" + esc(v) + "</option>").join("") + "</select></label></div>" +
+      '<fieldset id="g-conts" hidden><legend>Conteúdos</legend><label class="g-op"><input type="checkbox" id="g-todos"> <b>Marcar todos</b></label><div id="g-lista"></div></fieldset>' +
+      '<div class="adm-grid">' + campo("g-obj", "Questões do banco", "10", 'type="number" min="0" max="60"') + campo("g-ab", "Perguntas abertas", "0", 'type="number" min="0" max="30"') + campo("g-val", "Valor total da prova", "10", 'inputmode="decimal" maxlength="6"') + '</div><p class="muted" id="g-tem" role="status"></p><div class="adm-actions"><button type="submit">Gerar prova</button></div></form>';
+    const marcados = () => [...sec.querySelectorAll("#g-lista input:checked")].map((i) => i.value), doBanco = (id) => xs.filter((x) => x.cap === id && (!val("g-exame") || x.bloco.q.exame === val("g-exame")));
+    const contar = () => {
+      const ids = marcados(), todos = sec.querySelectorAll("#g-lista input").length, q = ids.reduce((s, id) => s + doBanco(id).length, 0), a = ids.reduce((s, id) => s + abertas(id).length, 0);
+      $("g-todos").checked = todos > 0 && ids.length === todos; $("g-todos").indeterminate = ids.length > 0 && ids.length < todos;
+      $("g-tem").textContent = ids.length ? "Nos conteúdos marcados há " + q + (q === 1 ? " questão" : " questões") + " no banco e " + a + (a === 1 ? " pergunta aberta." : " perguntas abertas.") : "";
+    };
+    const pintar = (manter) => {
+      const antes = manter ? marcados() : [], k = val("g-serie"); $("g-conts").hidden = !k;
+      $("g-lista").innerHTML = conteudos(k).map(([id, t]) => { const n = doBanco(id).length; return '<label class="g-op"><input type="checkbox" value="' + id + '"' + (antes.includes(id) ? " checked" : "") + "> <span>" + esc(t) + ' <span class="muted">(' + (n ? n + (n === 1 ? " questão" : " questões") : "sem questões no banco") + ")</span></span></label>"; }).join("");
+      contar();
+    };
+    $("g-serie").onchange = () => {
+      pintar(); const tem = conteudos(val("g-serie")).some(([id]) => doBanco(id).length);
+      // Série ainda sem questões no banco (hoje, Ensino Religioso): já sugere as perguntas abertas.
+      if (val("g-serie") && !tem) { $("g-obj").value = "0"; if (!num(val("g-ab"))) $("g-ab").value = "5"; } else if (tem && !num(val("g-obj"))) { $("g-obj").value = "10"; $("g-ab").value = "0"; }
+    };
+    $("g-exame").onchange = () => pintar(true); $("g-lista").onchange = contar;
+    $("g-todos").onchange = (e) => { sec.querySelectorAll("#g-lista input").forEach((i) => { i.checked = e.target.checked; }); contar(); };
+    $("g-form").onsubmit = (e) => {
+      e.preventDefault(); const k = val("g-serie"), ids = marcados(), no = Math.max(0, Math.round(num(val("g-obj")))), na = Math.max(0, Math.round(num(val("g-ab"))));
+      if (!k) return msg("Escolha a disciplina e a série.", "err");
+      if (!ids.length) return msg("Marque pelo menos um conteúdo.", "err");
+      if (!(no + na)) return msg("Diga quantas questões a prova deve ter.", "err");
+      const obj = sortear(ids.map(doBanco), no).map((x) => clone(x.bloco)), ab = sortear(ids.map(abertas), na), bs = obj.concat(ab);
+      if (!bs.length) return msg("Não há questões no banco para esses conteúdos. Peça perguntas abertas ou marque outros conteúdos.", "err");
+      const [comp, serie] = SERIES.find((x) => x[0] === k)[1], total = num(val("g-val")), falta = [obj.length < no && "só há " + obj.length + " no banco", ab.length < na && "só há " + ab.length + (ab.length === 1 ? " pergunta aberta" : " perguntas abertas")].filter(Boolean).join(" e ");
+      if (total) dividir(bs, total);
+      H.ir("provas", { base: { titulo: "Avaliação de " + comp, tipo: "Prova", matriz: val("g-mat"), componente: comp, turma: serie, valor: total ? br(total) : "", blocos: bs }, aviso: "Prova gerada com " + bs.length + (bs.length === 1 ? " questão" : " questões") + (falta ? " (" + falta + " para o que você marcou)" : "") + ". Confira, ajuste e salve." });
+      window.scrollTo(0, 0);
+    };
+    contar();
+  }
   // Aparece na aba Matrizes: marcar questões e abrir a prova já com a matriz escolhida. fixa = matriz aberta no formulário.
   async function bancoNaMatriz(box, fixa) {
     const sec = document.createElement("section"); sec.className = "adm-card banco"; sec.setAttribute("aria-labelledby", "k-tit");
@@ -243,7 +308,7 @@ window.PortalProvas = function (H) {
     const valores = (k) => [...new Set(xs.map((x) => String(x.bloco.q[k] || "")).filter(Boolean))].sort((a, b) => k === "ano" ? b - a : a.localeCompare(b));
     const filtro = (k, rot, todos) => "<label>" + rot + '<select data-f="' + k + '"><option value="">' + todos + "</option>" + valores(k).map((v) => "<option>" + esc(v) + "</option>").join("") + "</select></label>";
     sec.innerHTML = '<h2 id="k-tit">Banco de questões</h2><p class="muted">Marque as questões e clique em <b>Montar prova</b>. A prova abre com ' + (fixa ? "o cabeçalho desta matriz" : "a matriz que você escolher") + ", pronta para ajustar e baixar em PDF.</p>" +
-      '<div class="adm-grid">' + (fixa ? "" : '<label>Matriz da prova<select id="k-mat">' + ms.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.dados.nome) + "</option>").join("") + '<option value="">Normas ABNT, sem cabeçalho de escola</option></select></label>') + filtro("componente", "Disciplina", "Todas") + filtro("exame", "Vestibular", "Todos") + filtro("ano", "Ano", "Todos") + '<label>Procurar<input id="k-busca" type="search" placeholder="Tema, autor ou série"></label></div>' +
+      '<div class="adm-grid">' + (fixa ? "" : '<label>Matriz da prova<select id="k-mat">' + ms.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.dados.nome) + "</option>").join("") + '<option value="">Normas ABNT, sem cabeçalho de escola</option></select></label>') + filtroSerie("k") + filtro("exame", "Vestibular", "Todos") + filtro("ano", "Ano", "Todos") + '<label>Procurar<input id="k-busca" type="search" placeholder="Tema, autor ou série"></label></div>' +
       '<p class="muted" id="k-achei" role="status"></p><ul class="adm-list" id="k-lista"></ul><button type="button" class="btn-sec" id="k-mais">Mostrar mais</button><div class="adm-bar"><span id="k-n" role="status"></span><span><button type="button" class="btn-sec" id="k-limpar">Desmarcar todas</button> <button type="button" id="k-ir">Montar prova</button></span></div>';
     const marcadas = MARCAS[fixa || ""] || (MARCAS[fixa || ""] = new Map()); let ate = 15, achei = [];
     const contar = () => { const n = marcadas.size; $("k-n").textContent = n ? n + (n === 1 ? " questão marcada" : " questões marcadas") : "Nenhuma questão marcada"; $("k-ir").disabled = $("k-limpar").disabled = !n; };
@@ -253,11 +318,12 @@ window.PortalProvas = function (H) {
       $("k-mais").hidden = achei.length <= ate;
     };
     const procurar = () => {
-      const ps = App.norm(val("k-busca")).split(/\s+/).filter(Boolean), fs = [...sec.querySelectorAll("[data-f]")].filter((f) => f.value);
-      achei = xs.filter((x) => fs.every((f) => String(x.bloco.q[f.dataset.f]) === f.value) && acha(x, ps)); ate = 15; pintar();
+      const ps = App.norm(val("k-busca")).split(/\s+/).filter(Boolean), serve = naSerie("k"), fs = [...sec.querySelectorAll("[data-f]")].filter((f) => f.value);
+      achei = xs.filter((x) => fs.every((f) => String(x.bloco.q[f.dataset.f]) === f.value) && serve(x) && acha(x, ps)); ate = 15; pintar();
     };
     let t; $("k-busca").oninput = () => { clearTimeout(t); t = setTimeout(() => { if (sec.isConnected) procurar(); }, 200); };
     sec.querySelectorAll("[data-f]").forEach((f) => { f.onchange = procurar; });
+    ligarSerie("k", procurar);
     $("k-lista").onchange = (e) => { const x = xs.find((y) => y.id === e.target.value); if (!x) return; if (e.target.checked) marcadas.set(x.id, x); else marcadas.delete(x.id); msg(""); contar(); };
     $("k-mais").onclick = () => { const i = ate; ate += 15; pintar(); $("k-lista").children[i].querySelector("input").focus(); };
     $("k-limpar").onclick = () => { marcadas.clear(); contar(); pintar(); };
@@ -265,8 +331,9 @@ window.PortalProvas = function (H) {
       if (fixa) { let l; try { l = await listar(); } catch (e) { return H.erro(e); } if (!l.some((x) => x.id === fixa)) { msg("Salve a matriz primeiro. Depois monte a prova: as questões continuam marcadas.", "err"); return; } }
       if (!H.podeSair()) return;
       const bs = [...marcadas.values()].map((x) => clone(x.bloco)), conta = {}; bs.forEach((b) => { conta[b.q.componente] = (conta[b.q.componente] || 0) + 1; });
+      const ks = [...new Set([...marcadas.values()].map((x) => (x.cap || "").split(":")[1]))], serie = ks.length === 1 && ks[0] ? (SERIES.find((x) => x[0] === ks[0]) || [0, []])[1][1] : "";
       marcadas.clear();
-      H.ir("provas", { base: { titulo: "", tipo: "Prova", matriz: fixa || val("k-mat"), componente: Object.keys(conta).sort((a, b) => conta[b] - conta[a])[0], blocos: bs }, aviso: "Questões na prova. Dê um título, ajuste os valores e salve." });
+      H.ir("provas", { base: { titulo: "", tipo: "Prova", matriz: fixa || val("k-mat"), componente: Object.keys(conta).sort((a, b) => conta[b] - conta[a])[0], turma: serie, blocos: bs }, aviso: "Questões na prova. Dê um título, ajuste os valores e salve." });
       window.scrollTo(0, 0);
     };
     contar(); procurar();
@@ -345,12 +412,12 @@ window.PortalProvas = function (H) {
     try { MS = await listar(); } catch (e) { return H.erro(e); }
     if (!box.isConnected) return;
     const achar = (id) => (MS.find((x) => x.id === id) || { dados: semCabecalho }).dados;
-    return colecao(box, abrir, "prova", "Nova prova ou atividade", {
-      privado: true, padrao: { titulo: "", tipo: "Prova", matriz: MS[0] ? MS[0].id : "", componente: "Filosofia", blocos: [] },
+    return colecao(box, abrir, "prova", "Montar uma prova do zero", {
+      privado: true, lista: gerador, padrao: { titulo: "", tipo: "Prova", matriz: MS[0] ? MS[0].id : "", componente: "Filosofia", blocos: [] },
       campos: (p) => (MS.length ? "" : '<p class="note">Você ainda não tem matriz. A prova sai na formatação da ABNT, sem cabeçalho de escola. Para usar o cabeçalho da sua escola, crie uma na aba <b>Matrizes</b>.</p>') +
         '<h2>1. Dados</h2><div class="adm-grid">' + campo("v-tit", "Título", p.titulo, 'placeholder="Exemplo: Avaliação do 1º bimestre" maxlength="140"') + lista("v-tip", "Tipo", TIPOS, p.tipo) + '<label>Matriz (cabeçalho e formatação)<select id="v-mat"><option value="">Normas ABNT, sem cabeçalho de escola</option>' + MS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === p.matriz ? " selected" : "") + ">" + esc(x.dados.nome) + "</option>").join("") + "</select></label>" + lista("v-com", "Disciplina", D.componentes, p.componente) + campo("v-tur", "Ano/série ou turma", p.turma, 'maxlength="60"') + campo("v-dat", "Data (deixe vazio para o estudante preencher)", p.data, 'maxlength="40"') + campo("v-pro", "Professor(a)", p.professor, 'maxlength="80"') + campo("v-val", "Valor total", p.valor, 'inputmode="decimal" maxlength="10"') + "</div>" + area("v-ins", "Instruções (vazio = usa as instruções da matriz)", p.instrucoes, 3) +
         '<h2>2. Questões e textos</h2><div id="v-blocos"></div><p id="v-soma" class="muted"></p><div class="adm-actions"><button type="button" class="btn-sec" data-novo="aberta">Escrever pergunta aberta</button><button type="button" class="btn-sec" data-novo="texto">Escrever texto de apoio</button><button type="button" class="btn-sec" id="v-div">Dividir o valor por igual</button></div><p class="muted">Pergunta com itens: comece as linhas com <b>a)</b>, <b>b)</b>… e cada item ganha o próprio espaço de resposta.</p>' +
-        '<fieldset><legend>Acrescentar do portal</legend><div class="adm-grid"><label>De onde<select id="v-de"><option value="q">Banco de questões</option><option value="a">Atividades do site</option><option value="c">Texto de um capítulo</option></select></label><label>Procurar<input id="v-busca" type="search" placeholder="Exemplo: enem 2023 kant"></label></div><p id="v-achei" class="muted" role="status"></p><ul class="adm-list" id="v-lista"></ul></fieldset>',
+        '<fieldset><legend>Acrescentar do portal</legend><div class="adm-grid"><label>De onde<select id="v-de"><option value="q">Banco de questões</option><option value="a">Atividades do site</option><option value="c">Texto de um capítulo</option></select></label>' + filtroSerie("v") + '<label>Procurar<input id="v-busca" type="search" placeholder="Exemplo: enem 2023 kant"></label></div><p id="v-achei" class="muted" role="status"></p><ul class="adm-list" id="v-lista"></ul></fieldset>',
       pronto: (p) => provaLigar(p),
       ler: () => {
         const p = { titulo: val("v-tit"), tipo: val("v-tip"), matriz: val("v-mat"), componente: val("v-com"), turma: val("v-tur"), data: val("v-dat"), professor: val("v-pro"), valor: val("v-val"), instrucoes: val("v-ins"), blocos: clone(B) };
@@ -367,9 +434,9 @@ window.PortalProvas = function (H) {
     const mini = (k, rot, extra) => "<label>" + rot + '<input data-k="' + k + '" value="' + esc(b[k]) + '" ' + (extra || "") + "></label>", q = b.q || {}, nome = b.t === "texto" ? "Texto de apoio" : "Questão " + n;
     const pontos = mini("pontos", "Valor", 'inputmode="decimal" maxlength="6"'), linhasC = mini("linhas", "Linhas para resposta", 'type="number" min="0" max="60"');
     return '<fieldset class="bloco" data-i="' + i + '"><legend>' + nome + "</legend>" + (b.t === "questao" ?
-      '<p class="muted">' + esc([q.exame, q.ano, q.tema].filter(Boolean).join(" · ")) + "</p><details><summary>" + esc(curto(q.enunciado, 150)) + "</summary>" + verQuestao(q) + '</details><div class="adm-grid">' + pontos + ((q.alternativas || []).length ? "" : linhasC) + "</div>" :
+      '<p class="muted">' + esc([q.exame, q.ano, q.tema].filter(Boolean).join(" · ")) + (q.capitulo ? "<br>Conteúdo: " + esc(nomeConteudo(q.capitulo)) : "") + "</p><details><summary>" + esc(curto(q.enunciado, 150)) + "</summary>" + verQuestao(q) + '</details><div class="adm-grid">' + pontos + ((q.alternativas || []).length ? "" : linhasC) + "</div>" :
       mini("titulo", "Título (opcional)", 'maxlength="140"') + '<label for="b-' + i + '">' + (b.t === "texto" ? "Texto" : "Pergunta") + '</label><textarea id="b-' + i + '" data-k="texto" rows="4">' + esc(b.texto) + "</textarea>" + (b.t === "texto" ? "" : '<div class="adm-grid">' + pontos + linhasC + "</div>" + '<label>Resposta esperada (sai só no gabarito)<textarea data-k="resposta" rows="2">' + esc(b.resposta) + "</textarea></label>")) +
-      '<div class="adm-actions"><button type="button" class="btn-sec" data-ac="-1" aria-label="Subir ' + nome + '"' + (i ? "" : " disabled") + '>↑ Subir</button><button type="button" class="btn-sec" data-ac="1" aria-label="Descer ' + nome + '"' + (i < B.length - 1 ? "" : " disabled") + '>↓ Descer</button><button type="button" class="btn-sec perigo" data-ac="0" aria-label="Remover ' + nome + '">Remover</button></div></fieldset>';
+      '<div class="adm-actions"><button type="button" class="btn-sec" data-ac="-1" aria-label="Subir ' + nome + '"' + (i ? "" : " disabled") + '>↑ Subir</button><button type="button" class="btn-sec" data-ac="1" aria-label="Descer ' + nome + '"' + (i < B.length - 1 ? "" : " disabled") + '>↓ Descer</button>' + (b.t !== "texto" && (b.cap || q.capitulo) ? '<button type="button" class="btn-sec" data-ac="troca" aria-label="Trocar ' + nome + ' por outra do mesmo conteúdo">Trocar</button>' : "") + '<button type="button" class="btn-sec perigo" data-ac="0" aria-label="Remover ' + nome + '">Remover</button></div></fieldset>';
   }
   function provaLigar(p) {
     B = clone(p.blocos || []);
@@ -379,19 +446,29 @@ window.PortalProvas = function (H) {
     const por = (b) => { B.push(b); H.mudou(); pintar(); };
     pintar(); $("v-val").addEventListener("input", somar);
     alvo.oninput = (e) => { const f = e.target.closest("[data-i]"), k = e.target.dataset.k; if (k) { B[+f.dataset.i][k] = e.target.value; somar(); } };
+    // Troca por outra questão do mesmo conteúdo, mantendo valor e linhas.
+    const trocar = async (i) => {
+      const b = B[i], cap = b.cap || b.q.capitulo; let xs;
+      try { xs = b.t === "questao" ? (await carregarBanco()).filter((x) => x.cap === cap && !B.some((y) => y.id === x.id)).map((x) => x.bloco) : abertas(cap).filter((x) => !B.some((y) => y.texto === x.texto)); } catch (e) { return H.erro(e); }
+      if (B[i] !== b || !alvo.isConnected) return;
+      if (!xs.length) return msg("Não há outra questão desse conteúdo fora da prova.", "err");
+      B[i] = Object.assign(clone(embaralhar(xs)[0]), { pontos: b.pontos, linhas: b.linhas }); H.mudou(); pintar(); procurar(); msg("Questão trocada por outra do mesmo conteúdo.", "ok");
+      alvo.children[i].querySelector('[data-ac="troca"]').focus();
+    };
     alvo.onclick = (e) => {
       const b = e.target.closest("[data-ac]"); if (!b) return; const i = +b.closest("[data-i]").dataset.i, ac = +b.dataset.ac;
+      if (b.dataset.ac === "troca") return trocar(i);
       if (!ac) { if (!window.confirm("Remover este item da prova?")) return; B.splice(i, 1); } else B.splice(i + ac, 0, B.splice(i, 1)[0]);
       H.mudou(); pintar(); if (ac) { const f = alvo.children[i + ac], x = f.querySelector('[data-ac="' + ac + '"]'); (x.disabled ? f.querySelector('[data-ac="' + -ac + '"]') : x).focus(); } else procurar();
     };
     document.querySelectorAll("[data-novo]").forEach((x) => { x.onclick = () => { por({ t: x.dataset.novo, titulo: "", texto: "", linhas: "6", pontos: "" }); $("b-" + (B.length - 1)).focus(); }; });
     $("v-div").onclick = () => {
       const qs = B.filter(numerado), t = num(val("v-val")); if (!qs.length || !t) return msg("Informe o valor total e coloque as questões primeiro.", "err");
-      const c = Math.floor(t * 100 / qs.length); qs.forEach((b, i) => { b.pontos = br((c + (i < Math.round(t * 100) - c * qs.length ? 1 : 0)) / 100); }); H.mudou(); pintar();
+      dividir(B, t); H.mudou(); pintar();
     };
     const fontes = async (de) => {
-      if (de === "a") return H.ATIVIDADES.flatMap(([id, rot]) => D.atividades[id.slice(4)].map((a) => ({ rot: a[0], sub: rot + " · " + a[1], corpo: a[2], bloco: { t: "aberta", titulo: a[0], texto: a[2], linhas: "8", pontos: "", resposta: "" } })));
-      if (de === "c") return H.TOPICOS.map(([id, rot]) => { const q = id.split(":"), x = D.top[q[1]][+q[2]]; return { rot, sub: "", corpo: curto(x.t[0], 300), bloco: { t: "texto", titulo: rot.replace(/^.*?\d+\. /, ""), texto: x.t.filter((s) => !/^(Habilidades? BNCC|Na BNCC)/.test(s)).join("\n\n") } }; });
+      if (de === "a") return H.ATIVIDADES.flatMap(([id, rot]) => D.atividades[id.slice(4)].map((a) => ({ cap: id, comp: rot.split(" · ")[1], rot: a[0], sub: rot + " · " + a[1], corpo: a[2], bloco: { t: "aberta", titulo: a[0], texto: a[2], linhas: "8", pontos: "", resposta: "" } })));
+      if (de === "c") return H.TOPICOS.map(([id, rot]) => { const q = id.split(":"), x = D.top[q[1]][+q[2]]; return { cap: id, comp: rot.split(" · ")[0], rot, sub: "", corpo: curto(x.t[0], 300), bloco: { t: "texto", titulo: rot.replace(/^.*?\d+\. /, ""), texto: x.t.filter((s) => !/^(Habilidades? BNCC|Na BNCC)/.test(s)).join("\n\n") } }; });
       return carregarBanco();
     };
     let vez = 0;
@@ -399,13 +476,14 @@ window.PortalProvas = function (H) {
       const eu = ++vez, ps = App.norm(val("v-busca")).split(/\s+/).filter(Boolean); let xs;
       try { xs = await fontes($("v-de").value); } catch (e) { return H.erro(e); }
       if (eu !== vez || !$("v-lista")) return;
-      const achei = xs.filter((x) => acha(x, ps));
+      const serve = naSerie("v"), achei = xs.filter((x) => serve(x) && acha(x, ps));
       $("v-achei").textContent = achei.length ? achei.length + (achei.length === 1 ? " encontrado" : " encontrados") + (achei.length > 15 ? ". Mostrando os 15 primeiros; escreva mais palavras para afinar." : ".") : "Nada encontrado com essas palavras.";
       $("v-lista").innerHTML = achei.slice(0, 15).map((x, i) => { const ja = x.id && B.some((b) => b.id === x.id); return "<li><details><summary>" + esc(x.rot) + '</summary><p class="muted">' + esc(x.sub) + '</p><p class="pre">' + esc(x.corpo) + '</p></details><button type="button" class="btn-sec" data-por="' + i + '"' + (ja ? " disabled>Já está na prova" : ' aria-label="Adicionar ' + esc(curto(x.rot, 60)) + '">Adicionar') + "</button></li>"; }).join("");
       $("v-lista").querySelectorAll("[data-por]").forEach((b) => { b.onclick = () => { por(clone(achei[+b.dataset.por].bloco)); b.disabled = true; b.textContent = "Adicionado"; msg("Adicionado à prova.", "ok"); }; });
     };
     // A busca não conta como alteração da prova.
     $("v-busca").oninput = (e) => { e.stopPropagation(); clearTimeout(procurar.t); procurar.t = setTimeout(procurar, 200); };
+    ligarSerie("v", procurar);
     $("v-de").oninput = (e) => e.stopPropagation(); $("v-de").onchange = procurar;
     $("v-busca").onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
     procurar();
