@@ -10,6 +10,7 @@ Site estático (HTML, CSS e JavaScript puro, sem build) com painel administrativ
 | `assets/conteudo.js` | Resumos, habilidades, atividades e fontes |
 | `assets/topicos-{fil,soc,er}.js` | Texto original dos 73 capítulos (cerca de 1.050 a 1.500 palavras cada). Parágrafo que começa com `## ` vira subtítulo e entra na lista "Neste capítulo" |
 | `assets/glossario.js` | Definições dos termos dos glossários |
+| `assets/exercicios.js` | Exercícios autorais dos capítulos com menos de três questões de vestibular; só aparecem na página do capítulo |
 | `assets/imagens.js` | Artigos da Wikipédia que ilustram cada capítulo |
 | `assets/imagens-dados.js` | Endereço, autor e licença de cada imagem (artigos novos são buscados na hora) |
 | `assets/legal.js` | Termos de uso e política de privacidade |

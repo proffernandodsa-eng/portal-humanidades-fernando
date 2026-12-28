@@ -170,7 +170,7 @@
       var f = imgs[j + 1] ? fig(imgs[j + 1], j % 2 ? "left" : "right") : "";
       return f + (/^## /.test(p) ? '<h2 id="s-' + j + '" tabindex="-1">' + esc(p.slice(3)) + "</h2>" : "<p" + (j === 0 ? ' class="dropcap"' : "") + ">" + esc(p) + "</p>");
     }).join("");
-    var secs = x.t.map(function (p, j) { return /^## /.test(p) ? '<li><a href="#s-' + j + '">' + esc(p.slice(3)) + "</a></li>" : ""; }).join(""), min = Math.max(1, Math.round(x.t.join(" ").split(/\s+/).length / 160));
+    var secs = x.t.map(function (p, j) { return /^## /.test(p) ? '<li><a href="#s-' + j + '">' + esc(p.slice(3)) + "</a></li>" : ""; }).join("") + '<li><a href="#q-cap"><b>Questões do capítulo</b></a></li>', min = Math.max(1, Math.round(x.t.join(" ").split(/\s+/).length / 160));
     var toc = secs ? '<details class="toc"' + (window.innerWidth > 700 ? " open" : "") + "><summary>Neste capítulo · cerca de " + min + " min de leitura</summary><ol>" + secs + "</ol></details>" : "";
     return crumbs([[parts[0], back.replace(/\/\d$/, "")], [parts[1], back], [title]]) +
       '<article class="book"><header class="chapter"><span class="ch-kicker">' + esc(kicker) + '</span><span class="ch-num">Capítulo ' + (i + 1) + '</span><h1>' + esc(title) + '</h1><div class="ornament" aria-hidden="true">❦</div>' + (codesStr ? '<p class="bncc-note"><b>Habilidades BNCC:</b> ' + codesStr.split(" ").map(function (c) { return "<code>" + esc(c) + "</code>"; }).join(" ") + "</p>" : "") + "</header>" +
@@ -178,7 +178,7 @@
       '<aside class="side glossary"><h2>Glossário</h2><dl>' + x.c.map(function (c) { var q = c.split(/: | — /); if (!q[1] && own(D.glossario, c)) q[1] = D.glossario[c]; return "<dt>" + esc(q[0]) + "</dt>" + (q[1] ? "<dd>" + esc(q.slice(1).join(": ")) + "</dd>" : ""); }).join("") + "</dl></aside>" +
       '<aside class="side review"><h2>Revise o capítulo</h2>' + ol(x.r) + "</aside>" +
       '<section class="refs"><h2>Para saber mais</h2>' + ul(x.f) + '<p class="credit">Imagens: Wikimedia Commons, com licenças livres indicadas na página de cada arquivo.</p></section>' +
-      '<footer class="page-foot"><span>' + esc(parts[0]) + " · " + esc(parts[1]) + '</span><span class="pg">' + (i + 1) + " / " + list.length + "</span></footer></article>" + '<section id="q-cap" data-cap="top:' + k + n + ":" + i + '"></section>' +
+      '<footer class="page-foot"><span>' + esc(parts[0]) + " · " + esc(parts[1]) + '</span><span class="pg">' + (i + 1) + " / " + list.length + "</span></footer></article>" + '<section id="q-cap" data-cap="top:' + k + n + ":" + i + '" tabindex="-1"><h2>Questões do capítulo</h2><p class="muted" role="status">Carregando questões…</p></section>' +
       '<nav class="pager" aria-label="Outros capítulos">' + (i > 0 ? '<a href="#' + base.slice(1) + i + '">← ' + esc(list[i - 1]) + "</a>" : '<a href="' + back + '">← ' + esc(parts[1]) + "</a>") + (i + 1 < list.length ? '<a href="#' + base.slice(1) + (i + 2) + '">' + esc(list[i + 1]) + " →</a>" : '<a href="' + back + '">Voltar ao sumário →</a>') + "</nav>";
   }
   // Busca no navegador a imagem livre de cada artigo da Wikipédia indicado; sem resposta, a figura some.
@@ -233,9 +233,18 @@
     return '<p class="muted" role="status">' + filtradas.length + (filtradas.length === 1 ? " questão" : " questões") + "</p>" + filtradas.slice(0, POR_VEZ).map(questionCard).join("") + maisBotao(POR_VEZ);
   }
   function maisBotao(n) { var r = filtradas.length - n; return r > 0 ? '<p class="mais"><button type="button" data-mais="' + n + '">Mostrar mais ' + Math.min(r, POR_VEZ) + "</button> <span class=\"muted\">" + n + " de " + filtradas.length + "</span></p>" : ""; }
+  // As imagens chegam depois e empurram o texto: por até 3 s, mantém a seção no lugar, a menos que a pessoa role a página.
+  function irPara(h) {
+    var fim = Date.now() + 3000, eventos = ["wheel", "touchstart", "keydown", "mousedown"], t;
+    var parar = function () { clearInterval(t); eventos.forEach(function (n) { window.removeEventListener(n, parar); }); };
+    eventos.forEach(function (n) { window.addEventListener(n, parar, { passive: true }); });
+    h.scrollIntoView({ block: "start" });
+    t = setInterval(function () { if (Date.now() > fim || !h.isConnected) parar(); else h.scrollIntoView({ block: "start" }); }, 150);
+  }
   document.addEventListener("click", function (e) {
-    var sec = e.target.closest && e.target.closest('.toc a[href^="#s-"]');
-    if (sec) { e.preventDefault(); var h = document.getElementById(sec.getAttribute("href").slice(1)); h.scrollIntoView({ block: "start" }); h.focus({ preventScroll: true }); return; }
+    var sec = e.target.closest && e.target.closest(".toc a");
+    if (sec) { e.preventDefault(); var h = document.getElementById(sec.getAttribute("href").slice(1)); irPara(h); h.focus({ preventScroll: true }); return; }
+    if (e.target.closest && e.target.closest("[data-denovo]")) return void mostrarQuestoes("");
     var b = e.target.closest && e.target.closest("[data-mais]"); if (!b) return;
     var n = +b.getAttribute("data-mais"), box = b.closest("#q-list, #q-cap"), p = b.closest(".mais");
     p.insertAdjacentHTML("beforebegin", filtradas.slice(n, n + POR_VEZ).map(questionCard).join("")); p.outerHTML = maisBotao(n + POR_VEZ);
@@ -262,11 +271,16 @@
   }
   function mostrarQuestoes(path) {
     var box = document.getElementById("q-cap"), onde = location.hash;
-    if (box) return questoes(box.getAttribute("data-cap")).then(function (qs) {
-      if (!box.isConnected || !qs.length) return;
-      filtradas = qs;
-      box.innerHTML = (box.getAttribute("data-cap").indexOf("top:er") ? "<h2>Questões de vestibular sobre este capítulo (" : "<h2>Questões sobre este capítulo (") + qs.length + ")</h2>" + qs.slice(0, POR_VEZ).map(questionCard).join("") + maisBotao(POR_VEZ);
-    }).catch(function () { /* o capítulo continua legível sem as questões */ });
+    if (box) {
+      var cap = box.getAttribute("data-cap"), extras = (D.ex || {})[cap.slice(4)] || [];
+      var mostrar = function (qs, aviso) {
+        if (!box.isConnected) return;
+        filtradas = qs.concat(extras);
+        box.innerHTML = "<h2>Questões do capítulo" + (filtradas.length ? " (" + filtradas.length + ")" : "") + "</h2>" + filtradas.slice(0, POR_VEZ).map(questionCard).join("") + maisBotao(POR_VEZ) +
+          (aviso ? '<p role="alert">Não foi possível carregar as questões do banco. Verifique a internet. <button type="button" data-denovo>Tentar de novo</button></p>' : filtradas.length ? "" : empty("Ainda não há questões publicadas para este capítulo."));
+      };
+      return questoes(cap).then(function (qs) { mostrar(qs); }, function () { mostrar([], true); });
+    }
     if (D.questoes || (path !== "banco-de-questoes" && path !== "busca")) return;
     questoes("").then(function (qs) {
       if (D.questoes) return;

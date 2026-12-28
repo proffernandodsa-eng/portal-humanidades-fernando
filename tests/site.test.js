@@ -67,7 +67,7 @@ const PUBLICADO = [
     if (await count("figure")) fail(`${name}: figura não sumiu quando a imagem falhou`);
     publicado = PUBLICADO; await page.goto(base + "?2#/filosofia/1/1"); await page.reload(); await page.waitForTimeout(300);
     if (!(await page.locator(".book").textContent()).includes("zebrafish")) fail("conteúdo publicado não apareceu");
-    if (await count(".q") !== 1 || await count(".q-img") !== 1) fail("questão no capítulo");
+    if (await count(".q") !== 4 || await count(".q-img") !== 1) fail("questão no capítulo");
     await go("#/filosofia/1/2"); await page.waitForTimeout(100); if (await count(".q")) fail("questão no capítulo errado");
     await go("#/busca?q=zebrafish"); if (!(await count(".results li"))) fail("busca não acha conteúdo publicado");
     await go("#/banco-de-questoes"); await page.waitForTimeout(150); if (await count(".q") !== 2) fail("questão publicada"); if (await count(".q-img") !== 2 || (await page.locator("#q-list").textContent()).includes("[imagem]")) fail("imagem da questão"); await page.selectOption("#f-comp", "Sociologia"); if (await count(".q") !== 1) fail("filtro"); await page.fill("#f-q", "zzz"); if (await count(".q")) fail("filtro por palavra");
