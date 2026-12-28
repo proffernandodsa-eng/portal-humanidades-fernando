@@ -28,7 +28,7 @@ const PUBLICADO = [
       new URL(rt.request().url()).searchParams.get("titles").split("|").forEach((t, i) => { pages[i + 1] = { title: t, pageimage: "x.png", thumbnail: { source: `https://upload.wikimedia.org/${mode}.png` } }; });
       return rt.fulfill({ json: { query: { pages } }, headers: { "access-control-allow-origin": "*" } });
     });
-    await page.route("https://upload.wikimedia.org/**", (rt) => mode === "ok" ? rt.fulfill({ body: PIX, contentType: "image/png" }) : rt.abort());
+    await page.route(/^https:\/\/(upload|thumb)\.wikimedia\.org\//, (rt) => mode === "ok" ? rt.fulfill({ body: PIX, contentType: "image/png" }) : rt.abort());
     page.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) fail(`${name} ${where}: ${m.text()}`); });
     let publicado = [];
     await page.route("https://*.supabase.co/**", (rt) => rt.fulfill({ json: publicado, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" } }));
@@ -61,7 +61,7 @@ const PUBLICADO = [
     for (const x of ["constructor", "toString", "__proto__", "filosofia/constructor/1", "ensino-religioso/__proto__"]) { await go("#/" + x); if ((await page.locator("h1").textContent()) !== "Página não encontrada") fail("404 em " + x); }
     await go("#/atividades"); if (await count(".act") !== 30) fail("30 atividades");
     await go("#/filosofia/1/4"); await page.waitForTimeout(200); if (await count(".fig img") !== 3) fail(`${name}: imagens do capítulo`);
-    mode = "falha"; await go("#/filosofia/1/3"); await page.evaluate(() => document.querySelectorAll("img").forEach((i) => { i.loading = "eager"; })); await page.waitForTimeout(300);
+    mode = "falha"; await page.evaluate(() => { window.PORTAL.imgInfo = {}; }); await go("#/filosofia/1/3"); await page.evaluate(() => document.querySelectorAll("img").forEach((i) => { i.loading = "eager"; })); await page.waitForTimeout(300);
     if (await count("figure")) fail(`${name}: figura não sumiu quando a imagem falhou`);
     publicado = PUBLICADO; await page.goto(base + "?2#/filosofia/1/1"); await page.reload(); await page.waitForTimeout(300);
     if (!(await page.locator(".book").textContent()).includes("zebrafish")) fail("conteúdo publicado não apareceu");
