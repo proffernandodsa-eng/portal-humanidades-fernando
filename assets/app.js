@@ -51,7 +51,7 @@
     D.top[k].forEach(function (x, i) { var title = comp === "er" ? D.er[n].conteudos[i] : D[comp][n][1][i]; index.push(["Resumo · " + title, x.t.join(" ") + " " + x.c.join(" "), base + n + "/" + (i + 1)]); });
   });
   (D.recursos || []).forEach(function (x) { index.push(["Biblioteca · " + x.categoria, x.titulo + " — " + (x.descricao || ""), "#/biblioteca"]); });
-  (D.questoes || []).forEach(function (x) { index.push(["Questão · " + x.componente, x.enunciado, "#/banco-de-questoes"]); });
+  (D.questoes || []).forEach(function (x) { index.push(["Questão · " + x.componente, String(x.enunciado || "").replace(/\s*\[imagem\]\s*/g, " "), "#/banco-de-questoes"]); });
   }
   var norm = function (s) { return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); };
 
@@ -158,6 +158,10 @@
       '<p class="src">' + esc(x.autor) + " · " + esc(x.fonte) + " · " + esc(x.licenca) + "</p>" + (href ? '<p><a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">Abrir recurso<span class="sr">: ' + esc(x.titulo) + " (nova aba)</span></a></p>" : "") + "</article>";
   }
 
+  function topicQuestions(id) {
+    var qs = (D.questoes || []).filter(function (q) { return q.capitulo === id; });
+    return qs.length ? '<section><h2>Questões de vestibular sobre este capítulo (' + qs.length + ")</h2>" + qs.map(questionCard).join("") + "</section>" : "";
+  }
   function topic(k, n, i, title, back, backLabel, kicker, codesStr) {
     var x = ((D.top || {})[k + n] || [])[i];
     if (!x) return null;
@@ -175,7 +179,7 @@
       '<aside class="side glossary"><h2>Glossário</h2><dl>' + x.c.map(function (c) { var q = c.split(/: | — /); if (!q[1] && own(D.glossario, c)) q[1] = D.glossario[c]; return "<dt>" + esc(q[0]) + "</dt>" + (q[1] ? "<dd>" + esc(q.slice(1).join(": ")) + "</dd>" : ""); }).join("") + "</dl></aside>" +
       '<aside class="side review"><h2>Revise o capítulo</h2>' + ol(x.r) + "</aside>" +
       '<section class="refs"><h2>Para saber mais</h2>' + ul(x.f) + '<p class="credit">Imagens: Wikimedia Commons, com licenças livres indicadas na página de cada arquivo.</p></section>' +
-      '<footer class="page-foot"><span>' + esc(parts[0]) + " · " + esc(parts[1]) + '</span><span class="pg">' + (i + 1) + " / " + list.length + "</span></footer></article>" +
+      '<footer class="page-foot"><span>' + esc(parts[0]) + " · " + esc(parts[1]) + '</span><span class="pg">' + (i + 1) + " / " + list.length + "</span></footer></article>" + topicQuestions("top:" + k + n + ":" + i) +
       '<nav class="pager" aria-label="Outros capítulos">' + (i > 0 ? '<a href="#' + base.slice(1) + i + '">← ' + esc(list[i - 1]) + "</a>" : '<a href="' + back + '">← ' + esc(parts[1]) + "</a>") + (i + 1 < list.length ? '<a href="#' + base.slice(1) + (i + 2) + '">' + esc(list[i + 1]) + " →</a>" : '<a href="' + back + '">Voltar ao sumário →</a>') + "</nav>";
   }
   // Busca no navegador a imagem livre de cada artigo da Wikipédia indicado; sem resposta, a figura some.
@@ -205,8 +209,14 @@
       });
     }).catch(function () { figs.forEach(drop); });
   }
+  // A linha [imagem] no enunciado marca onde a figura entra; sem ela, a figura abre a questão.
+  function questionText(q) {
+    var p = String(q.enunciado || "").split(/\s*\[imagem\]\s*/), img = q.imagem ? '<img class="q-img" loading="lazy" src="' + esc(D.arquivos + encodeURIComponent(q.imagem)) + '" alt="' + esc(q.imagemAlt || "Imagem da questão") + '">' : "";
+    if (p.length < 2) p.unshift("");
+    return p.map(function (t, i) { return (i === 1 ? img : "") + (t ? '<p class="pre">' + esc(t) + "</p>" : ""); }).join("");
+  }
   function questionCard(q) {
-    return '<article class="card static q"><span class="kicker">' + esc([q.componente, q.exame, q.ano, q.dificuldade, q.formato].filter(Boolean).join(" · ")) + '</span><p class="pre">' + esc(q.enunciado) + "</p>" +
+    return '<article class="card static q"><span class="kicker">' + esc([q.componente, q.exame, q.ano, q.dificuldade, q.formato].filter(Boolean).join(" · ")) + "</span>" + questionText(q) +
       (q.alternativas && q.alternativas.length ? '<ol type="A">' + q.alternativas.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + "</ol>" : "") +
       "<details><summary>Ver gabarito e resolução</summary>" + (q.gabarito ? "<p><b>Gabarito: " + esc(q.gabarito) + "</b></p>" : "") + (q.explicacao ? '<p class="pre">' + esc(q.explicacao) + "</p>" : "") + (q.habilidade ? "<p><code>" + esc(q.habilidade) + "</code></p>" : "") + '<p class="src">Fonte: ' + esc(q.fonte || "—") + " · " + esc(q.licenca || "") + "</p></details></article>";
   }

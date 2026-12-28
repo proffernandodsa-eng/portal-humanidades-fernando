@@ -95,11 +95,11 @@
   ["fil", "soc", "er"].forEach((c) => Object.keys(D[c]).forEach((n) => (c === "er" ? D.er[n].conteudos : D[c][n][1]).forEach((t, i) => TOPICOS.push(["top:" + c + n + ":" + i, NOME[c] + " · " + n + (c === "er" ? "º ano" : "ª série") + " · " + (i + 1) + ". " + t]))));
   const ATIVIDADES = Object.keys(D.atividades).map((k) => ["atv:" + k, "Atividades · " + NOME[k.replace(/\d/g, "")] + " · " + k.replace(/\D/g, "") + (k.startsWith("er") ? "º ano" : "ª série")]);
   const ABA = { topico: "capitulos", atividades: "atividades", questao: "questoes", recurso: "biblioteca", planejamento: "planejamento", config: "config" };
-  const rotulo = (id, d) => ((TOPICOS.concat(ATIVIDADES).find((t) => t[0] === id) || [])[1]) || (id.startsWith("plan:") ? "Planejamento 2027" : id.startsWith("config:") ? "Configurações" : (id.startsWith("questao:") ? "Questão · " : "Recurso · ") + ((d || {}).titulo || (d || {}).enunciado || "sem título").slice(0, 90));
+  const rotulo = (id, d) => ((TOPICOS.concat(ATIVIDADES).find((t) => t[0] === id) || [])[1]) || (id.startsWith("plan:") ? "Planejamento 2027" : id.startsWith("config:") ? "Configurações" : (id.startsWith("questao:") ? ["Questão", (d || {}).exame, (d || {}).ano, (d || {}).componente, (d || {}).tema].filter(Boolean).join(" · ") + " · " : "Recurso · ") + ((d || {}).titulo || ((d || {}).enunciado || "").replace(/\s*\[imagem\]\s*/g, " ").trim() || "sem título").slice(0, 90));
   const selo = (s) => '<span class="st st-' + s + '">' + STATUS[s] + "</span>";
 
   async function inicio(box) {
-    const { data, error } = await sb.from("portal_conteudos").select("id,tipo,status,dados,atualizado_por,atualizado_em").in("status", ["rascunho", "revisao", "aprovado"]).order("atualizado_em", { ascending: false }).limit(200);
+    const { data, error } = await sb.from("portal_conteudos").select("id,tipo,status,dados,atualizado_por,atualizado_em").in("status", ["rascunho", "revisao", "aprovado"]).order("atualizado_em", { ascending: false }).limit(1000);
     if (error) return erro(error);
     box.innerHTML = [["revisao", "Aguardando revisão"], ["aprovado", "Aprovados, prontos para publicar"], ["rascunho", "Rascunhos"]].map(([s, t]) => {
       const r = data.filter((x) => x.status === s);
@@ -132,7 +132,7 @@
         if (!window.confirm("Excluir de vez? O texto continua no histórico.")) return;
         const r = await sb.from("portal_conteudos").delete().eq("id", o.id);
         if (r.error) return erro(r.error);
-        if (row.dados.arquivo) await sb.storage.from("portal-biblioteca").remove([row.dados.arquivo]);
+        if (row.dados.arquivo || row.dados.imagem) await sb.storage.from("portal-biblioteca").remove([row.dados.arquivo || row.dados.imagem]);
         sujo = false; await App.refresh(); await o.voltar(); msg("Excluído.", "ok");
       };
       box.querySelectorAll("[data-v]").forEach((b) => { b.onclick = () => { if (!podeSair()) return; desenhar(versoes[+b.dataset.v].dados); sujo = true; msg("Versão antiga no formulário. Salve ou publique para valer."); $("adm-form").scrollIntoView(); }; });
@@ -198,7 +198,7 @@
   async function colecao(box, abrir, tipo, novo, montar) {
     const abre = (id) => { msg(""); editor(box, Object.assign({ id, tipo, novo, voltar: () => colecao(box, null, tipo, novo, montar), outra: () => { abre(tipo + ":" + crypto.randomUUID()); window.scrollTo(0, 0); } }, montar)); };
     if (abrir) return abre(abrir);
-    const { data, error } = await sb.from("portal_conteudos").select("id,status,dados").eq("tipo", tipo).order("atualizado_em", { ascending: false }).limit(500);
+    const { data, error } = await sb.from("portal_conteudos").select("id,status,dados").eq("tipo", tipo).order("atualizado_em", { ascending: false }).order("id").limit(1000);
     if (error) return erro(error);
     box.innerHTML = '<p><button type="button" id="adm-novo">' + novo + '</button></p><label for="adm-filtro">Procurar</label><input id="adm-filtro" type="search"><ul class="adm-list">' + data.map((x) => "<li>" + selo(x.status) + " " + esc(rotulo(x.id, x.dados)) + ' <button type="button" class="btn-sec" data-id="' + esc(x.id) + '">Editar</button></li>').join("") + "</ul>" + (data.length ? "" : '<p class="muted">Nada cadastrado ainda.</p>');
     $("adm-novo").onclick = () => abre(tipo + ":" + crypto.randomUUID());
@@ -253,7 +253,10 @@
       '<div id="q-alts"><h2>2. Alternativas</h2><p class="muted">Escreva uma alternativa em cada linha e marque o círculo <b>Certa</b> ao lado da resposta correta. A letra é colocada sozinha.</p><div id="q-linhas" role="group" aria-label="Alternativas">' + alts.map((t, i) => linhaAlt(t, i, q.gabarito === LETRAS[i])).join("") + '</div><button type="button" class="btn-sec" id="q-mais">Adicionar alternativa</button></div>' +
       "<h2>3. Explicação da resposta</h2>" + area("q-exp", "Por que essa é a resposta certa? (o estudante vê junto com o gabarito)", q.explicacao, 4) +
       '<h2>4. Classificação</h2><div class="adm-grid">' + lista("q-comp", "Componente", D.componentes, q.componente) + lista("q-dif", "Dificuldade", D.dificuldades, q.dificuldade) + campo("q-ex", "Prova de origem", q.exame, 'placeholder="ENEM, UFMG, Autoral…"') + campo("q-ano", "Ano da prova (opcional)", q.ano, 'type="number" min="1990" max="2100"') + campo("q-hab", "Habilidade BNCC (opcional)", q.habilidade, 'placeholder="EM13CHS101"') + "</div>" +
-      '<h2>5. Fonte e direitos</h2><p><button type="button" class="btn-sec" id="q-minha">Eu criei esta questão</button> <span class="muted">preenche os dois campos abaixo</span></p><div class="adm-grid">' + campo("q-fon", "Fonte (link ou referência)", q.fonte) + campo("q-lic", "Licença ou direitos", q.licenca, 'placeholder="Uso autorizado, CC BY…"') + "</div>";
+      '<label for="q-cap">Capítulo em que a questão aparece (opcional)</label><select id="q-cap"><option value="">Só no banco de questões</option>' + TOPICOS.map((t) => '<option value="' + t[0] + '"' + (t[0] === q.capitulo ? " selected" : "") + ">" + esc(t[1]) + "</option>").join("") + "</select>" + campo("q-tema", "Tema (ajuda a achar a questão na lista)", q.tema) +
+      '<h2>5. Imagem (opcional)</h2><p class="muted">A imagem aparece no começo da pergunta. Para mudar o lugar, escreva <b>[imagem]</b> em uma linha do texto.</p><label for="q-file">Charge, gráfico ou foto de até 10 MB (png, jpg, webp)</label><input id="q-file" type="file" accept=".png,.jpg,.jpeg,.webp"><input id="q-img" type="hidden" value="' + esc(q.imagem) + '"><div id="q-atual"></div>' + campo("q-alt-img", "Descrição da imagem para quem não enxerga (obrigatória se houver imagem)", q.imagemAlt) +
+      "<h2>6. Observação da equipe (opcional)</h2>" + area("q-obs", "Não aparece na página do estudante", q.obs, 2) +
+      '<h2>7. Fonte e direitos</h2><p><button type="button" class="btn-sec" id="q-minha">Eu criei esta questão</button> <span class="muted">preenche os dois campos abaixo</span></p><div class="adm-grid">' + campo("q-fon", "Fonte (link ou referência)", q.fonte) + campo("q-lic", "Licença ou direitos", q.licenca, 'placeholder="Uso autorizado, CC BY…"') + "</div>";
   }
   function questaoAjuda(aberta) {
     return '<details class="ajuda"' + (aberta ? " open" : "") + '><summary>Ver um exemplo de questão pronta</summary><div class="ajuda-corpo"><p class="pre"><b>Pergunta:</b> ' + esc(EXEMPLO.enunciado) + '</p><ul class="ex-alts">' + EXEMPLO.alternativas.map((t, i) => "<li" + (LETRAS[i] === EXEMPLO.gabarito ? ' class="certa"' : "") + "><b>" + LETRAS[i] + ")</b> " + esc(t) + (LETRAS[i] === EXEMPLO.gabarito ? " <strong>← marcada como Certa</strong>" : "") + "</li>").join("") + "</ul><p><b>Explicação:</b> " + esc(EXEMPLO.explicacao) + "</p><p><b>Fonte:</b> " + esc(EXEMPLO.fonte) + '</p><button type="button" class="btn-sec" id="q-exemplo">Preencher o formulário com este exemplo</button></div></details>' +
@@ -280,6 +283,23 @@
       arrumar(); sujo = true;
       if (ls.length > LETRAS.length - i) msg("Só cabem 8 alternativas; o restante não foi colado.", "err");
     };
+    const mostrar = () => {
+      const n = $("q-img").value;
+      $("q-atual").innerHTML = n ? '<img class="q-img" src="' + esc(D.arquivos + encodeURIComponent(n)) + '" alt=""><p><button type="button" class="btn-sec" id="q-sem">Tirar a imagem</button></p>' : '<p class="muted">Nenhuma imagem.</p>';
+      if (n) $("q-sem").onclick = () => { $("q-img").value = ""; $("q-file").value = ""; sujo = true; mostrar(); };
+    };
+    mostrar();
+    $("q-file").onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const ext = f.name.split(".").pop().toLowerCase();
+      if (!["png", "jpg", "jpeg", "webp"].includes(ext)) return msg("Use uma imagem png, jpg ou webp.", "err");
+      if (f.size > 10485760) return msg("A imagem passa de 10 MB.", "err");
+      msg("Enviando imagem…");
+      const nome = crypto.randomUUID() + "." + ext, r = await sb.storage.from("portal-biblioteca").upload(nome, f, { contentType: f.type });
+      if (r.error) return msg("Não foi possível enviar a imagem.", "err");
+      if (!$("q-img")) return;
+      $("q-img").value = nome; sujo = true; mostrar(); msg("Imagem enviada. Escreva a descrição e salve a questão.", "ok");
+    };
     $("q-minha").onclick = () => { $("q-fon").value = EXEMPLO.fonte; $("q-lic").value = EXEMPLO.licenca; if (!$("q-ex").value) $("q-ex").value = "Autoral"; sujo = true; };
   }
   function questaoPreencher(q) {
@@ -291,6 +311,7 @@
   }
   function questaoLer(st) {
     const q = { enunciado: val("q-en"), alternativas: [], gabarito: "", componente: val("q-comp"), formato: val("q-fmt"), dificuldade: val("q-dif"), exame: val("q-ex"), ano: val("q-ano"), habilidade: val("q-hab").toUpperCase(), explicacao: val("q-exp"), fonte: val("q-fon"), licenca: val("q-lic") };
+    Object.entries({ capitulo: "q-cap", tema: "q-tema", imagem: "q-img", imagemAlt: "q-alt-img", obs: "q-obs" }).forEach(([k, id]) => { if (val(id)) q[k] = val(id); });
     if (q.enunciado.length < 10) falta("q-en", "Escreva a pergunta (pelo menos 10 caracteres).");
     if (q.formato !== "Resposta aberta") document.querySelectorAll("#q-linhas .alt").forEach((l, i) => {
       const t = l.querySelector("textarea").value.replace(/\s+/g, " ").trim(), certa = l.querySelector("[type=radio]").checked;
@@ -303,6 +324,7 @@
       if (q.formato === "Múltipla escolha" && q.alternativas.length < 2) falta("q-alt" + q.alternativas.length, "Escreva pelo menos duas alternativas.");
       if (q.alternativas.length && !q.gabarito) falta("q-alt0", "Marque o círculo Certa ao lado da resposta correta.");
       if (!q.alternativas.length && !q.explicacao) falta("q-exp", "Questão aberta precisa da explicação da resposta.");
+      if (q.imagem && !q.imagemAlt) falta("q-alt-img", "Descreva a imagem para quem não enxerga.");
       if (!q.fonte) falta("q-fon", "Informe a fonte. Se a questão é sua, clique em “Eu criei esta questão”.");
       if (!q.licenca) falta("q-lic", "Informe a licença ou os direitos. Se a questão é sua, clique em “Eu criei esta questão”.");
     }

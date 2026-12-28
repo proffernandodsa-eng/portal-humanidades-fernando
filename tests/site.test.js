@@ -7,7 +7,8 @@ const PIX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const seg = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(root, "vercel.json"))).headers[0].headers.map((h) => [h.key, h.value.replace("; upgrade-insecure-requests", "")]));
 const PUBLICADO = [
   { id: "top:fil1:0", tipo: "topico", publicado: { t: ["Texto publicado zebrafish."], c: [], r: [], f: [], imgs: [] } },
-  { id: "questao:1", tipo: "questao", publicado: { enunciado: "<img src=x onerror='window.xss=1'> Enunciado?", alternativas: ["a", "b"], gabarito: "B", componente: "Filosofia", formato: "Charge", dificuldade: "Avançada", exame: "ENEM", fonte: "f", licenca: "l" } },
+  { id: "questao:1", tipo: "questao", publicado: { enunciado: "<img src=x onerror='window.xss=1'> Enunciado?", alternativas: ["a", "b"], gabarito: "B", componente: "Filosofia", formato: "Charge", dificuldade: "Avançada", exame: "ENEM", fonte: "f", licenca: "l", capitulo: "top:fil1:0", imagem: "x.png", imagemAlt: "Figura" } },
+  { id: "questao:2", tipo: "questao", publicado: { enunciado: "Antes\n\n[imagem]\n\nDepois", componente: "Sociologia", capitulo: "top:soc1:0", imagem: "y.png", imagemAlt: "Outra", explicacao: "e" } },
   { id: "recurso:1", tipo: "recurso", publicado: { titulo: "Recurso ruim", categoria: "Textos e fontes", autor: "a", fonte: "f", licenca: "l", url: "javascript:alert(1)" } }
 ];
 (async () => {
@@ -65,8 +66,10 @@ const PUBLICADO = [
     if (await count("figure")) fail(`${name}: figura não sumiu quando a imagem falhou`);
     publicado = PUBLICADO; await page.goto(base + "?2#/filosofia/1/1"); await page.reload(); await page.waitForTimeout(300);
     if (!(await page.locator(".book").textContent()).includes("zebrafish")) fail("conteúdo publicado não apareceu");
+    if (await count(".q") !== 1 || await count(".q-img") !== 1) fail("questão no capítulo");
+    await go("#/filosofia/1/2"); if (await count(".q")) fail("questão no capítulo errado");
     await go("#/busca?q=zebrafish"); if (!(await count(".results li"))) fail("busca não acha conteúdo publicado");
-    await go("#/banco-de-questoes"); if (await count(".q") !== 1) fail("questão publicada"); await page.selectOption("#f-fmt", "Gráfico"); if (await count(".q")) fail("filtro de formato");
+    await go("#/banco-de-questoes"); if (await count(".q") !== 2) fail("questão publicada"); if (await count(".q-img") !== 2 || (await page.locator("#q-list").textContent()).includes("[imagem]")) fail("imagem da questão"); await page.selectOption("#f-fmt", "Gráfico"); if (await count(".q")) fail("filtro de formato");
     await go("#/biblioteca"); if (await count('main a[href^="javascript"]') || !(await page.locator("main").textContent()).includes("Recurso ruim")) fail("link inseguro na biblioteca");
     if (await page.evaluate(() => window.xss)) fail("XSS em conteúdo publicado");
     if (width === 375) { await page.click(".menu-btn"); if (!(await page.locator("#nav a").first().isVisible())) fail("menu do celular"); }

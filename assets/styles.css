@@ -127,7 +127,7 @@ body,.card,.topic,.results a{overflow-wrap:break-word;hyphens:manual}
 .adm-msg{min-height:1.4em;font-weight:600}.adm-msg.err{color:#a3261b}.adm-msg.ok{color:#1d6b35}
 .adm-list{list-style:none;padding:0}.adm-list li{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:.6rem .8rem;margin:.4rem 0}
 .st{font-size:.75rem;font-weight:700;border-radius:999px;padding:.1rem .55rem;background:#eee}.st-publicado{background:#d8f0de;color:#1d6b35}.st-revisao{background:#fdf0cf;color:#7a5a00}.st-arquivado{background:#e6e6e6;color:#555}.st-rascunho{background:#eef2f7;color:var(--navy)}
-.q{margin:1rem 0}.q details{margin-top:.6rem}.q summary{cursor:pointer;font-weight:600;color:var(--navy)}
+.q{margin:1rem 0}.q-img{display:block;max-width:100%;max-height:480px;width:auto;height:auto;margin:.8rem auto}.q details{margin-top:.6rem}.q summary{cursor:pointer;font-weight:600;color:var(--navy)}
 .pre{white-space:pre-line}.legal{max-width:75ch}.legal h2{font-size:1.2rem;margin-top:1.6rem}.credito{font-weight:600;color:var(--navy)}
 .thumb{display:block;width:100%;max-height:180px;object-fit:contain;background:#f7f1e3;border-radius:6px;margin-bottom:.6rem}
 .st-aprovado{background:#dbe8fb;color:#1f3a5f}.perigo{color:#a3261b;border-color:#a3261b}

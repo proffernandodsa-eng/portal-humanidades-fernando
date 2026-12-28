@@ -23,7 +23,8 @@ Site estático (HTML, CSS e JavaScript puro, sem build) com painel administrativ
 - **Papéis:** editor (rascunho e revisão), revisor (também aprova, publica e arquiva), administrador (tudo, mais equipe, exclusão e configurações). As regras valem no banco, não só na tela.
 - **Entrada:** e-mail e senha, com link de convite de uso único. Difere do link mágico da especificação porque o envio de e-mail padrão do Supabase só atende membros da organização. Só quem está na equipe consegue ter conta.
 - **Conteúdo:** uma tabela só, `portal_conteudos`. `dados` é a versão de trabalho e `publicado` é a cópia que o visitante lê; por isso um rascunho novo não tira do ar o que já foi publicado.
-- **Questões:** o formulário tem exemplo pronto, um campo por alternativa e a opção de colar a questão inteira (função `separar` em `admin.js`).
+- **Questões:** o formulário tem exemplo pronto, um campo por alternativa e a opção de colar a questão inteira (função `separar` em `admin.js`). `capitulo` (ex.: `top:fil1:0`) põe a questão também na página do capítulo; `imagem` é um arquivo do bucket `portal-biblioteca`, e a linha `[imagem]` no enunciado marca o lugar dela.
+- **Importação de 28/12/2026:** 308 questões (ENEM, ENEM PPL, Fuvest e Unicamp) entraram como rascunho, com autor "importação do PDF". A regra do banco foi aberta só para isso (migrações `importacao_temporaria_abrir` e `importacao_temporaria_fechar`) e voltou ao texto original.
 - **Primeiro administrador:** cadastrado direto no banco. Nunca pôr e-mails, convites ou chaves secretas no repositório, que é público.
 
 ## Pendências
